@@ -25,7 +25,7 @@ A person allowed to run privileged commands. The Broadcaster is always one and c
 _Avoid_: Mod, moderator
 
 **Operator**:
-The one person who runs the instance. They reach the bot privately over Discord, where they can post to the Discord channels and add or remove Bot Admins.
+The one person who runs the instance. They reach the bot privately over Discord, where they can post to the Discord channels, issue Manual Generations, and add or remove Bot Admins.
 _Avoid_: Discord admin, owner
 
 **Opt-out**:
@@ -43,7 +43,7 @@ The occurrence that asks for a Sweatling: a subscription event, or a Manual Gene
 _Avoid_: Event
 
 **Manual Generation**:
-A Trigger issued by a Bot Admin for a name they type, which need not belong to a real Twitch account.
+A Trigger issued by a Bot Admin or the Operator for a name they type, which need not belong to a real Twitch account.
 _Avoid_: Custom generation
 
 **Generation**:
