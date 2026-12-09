@@ -67,6 +67,7 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, 
 			const applied = await migrateToLatest(db);
 			logger.info({ applied }, 'migrations up to date');
 			run = await startProcessRun(db, ports.clock, logger);
+			await generations.resume();
 		},
 		async stop() {
 			generations.stop();

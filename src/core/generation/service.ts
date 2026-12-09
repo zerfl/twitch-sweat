@@ -1,7 +1,7 @@
-import { sql } from 'kysely';
+import { sql, type Selectable } from 'kysely';
 import type { Logger } from 'pino';
 import type { Db } from '../../db/database.ts';
-import type { AttemptsTable } from '../../db/schema.ts';
+import type { AttemptsTable, GenerationsTable } from '../../db/schema.ts';
 import type { People } from '../people.ts';
 import type { Ports } from '../ports.ts';
 import type { TwitchUser } from '../twitch.ts';
@@ -53,6 +53,11 @@ export interface GenerationService {
 	idle(): Promise<void>;
 	/** Drops Generations still waiting for the rate limit; they stay pending in the database. */
 	stop(): void;
+	/**
+	 * For startup: queues the Generations a previous run left pending, continuing from the Attempts they already made.
+	 * Ones too old to be worth making, or that cannot be continued, are marked failed without telling subscribers.
+	 */
+	resume(): Promise<void>;
 }
 
 export interface GenerationDeps {
@@ -83,6 +88,17 @@ type AttemptRecord = Omit<AttemptsTable, 'id'>;
 const DELIVERY_SEQ_LOCK = 7_364_001;
 
 const UPLOAD_TRIES = 3;
+
+// A pending Generation older than this at startup is given up on.
+const RESUME_WINDOW_MS = 10 * 60_000;
+
+/** The Trigger a stored Generation came from, for resuming it. Undefined for a kind that cannot be rebuilt from its row. */
+function restoreTrigger(row: Selectable<GenerationsTable>, requester: TwitchUser | null): Trigger | undefined {
+	if (row.trigger_kind === 'manual' && row.source !== 'import') {
+		return { kind: 'manual', source: row.source, name: row.subject_name, style: row.style, requester };
+	}
+	return undefined;
+}
 
 export function createGenerationService({
 	db,
@@ -225,6 +241,12 @@ export function createGenerationService({
 		}
 	};
 
+	const knownUser = async (id: string | null): Promise<TwitchUser | null> => {
+		if (id === null) return null;
+		const user = await db.selectFrom('users').selectAll().where('twitch_user_id', '=', id).executeTakeFirst();
+		return user ? { id: user.twitch_user_id, login: user.login, displayName: user.display_name } : null;
+	};
+
 	/** Makes Attempt `number`; when it fails and Attempts remain, the Retry goes back through the queue. */
 	const run = async (job: Job, number: number) => {
 		try {
@@ -283,5 +305,56 @@ export function createGenerationService({
 		},
 		idle: queue.idle,
 		stop: queue.stop,
+		async resume() {
+			const now = clock.now();
+			const pending = await db
+				.selectFrom('generations')
+				.selectAll()
+				.where('status', '=', 'pending')
+				.orderBy('id')
+				.execute();
+			const giveUp = async (id: number, why: string) => {
+				await db.updateTable('generations').set({ status: 'failed', completed_at: now }).where('id', '=', id).execute();
+				logger.warn({ generationId: id }, `pending generation marked failed: ${why}`);
+			};
+
+			for (const row of pending) {
+				if (row.created_at.getTime() < now.getTime() - RESUME_WINDOW_MS) {
+					await giveUp(row.id, 'too old');
+					continue;
+				}
+				const [recipient, requester] = await Promise.all([
+					knownUser(row.recipient_user_id),
+					knownUser(row.requester_user_id),
+				]);
+				const trigger = restoreTrigger(row, requester);
+				if (!trigger) {
+					await giveUp(row.id, `cannot restore a ${row.trigger_kind} trigger`);
+					continue;
+				}
+				const made = await db
+					.selectFrom('attempts')
+					.select((eb) => eb.fn.countAll<string>().as('count'))
+					.where('generation_id', '=', row.id)
+					.executeTakeFirstOrThrow();
+				const next = Number(made.count) + 1;
+				if (next > maxAttempts) {
+					await giveUp(row.id, 'no attempts left');
+					continue;
+				}
+				const { meaning } = await interpretation(row.subject_name, recipient);
+				const job: Job = {
+					id: row.id,
+					trigger,
+					subjectName: row.subject_name,
+					recipient,
+					style: findStyle(row.style) ?? randomStyle(),
+					meaning,
+					theme: row.theme,
+				};
+				logger.info({ generationId: row.id, attempt: next }, 'resuming pending generation');
+				queue.schedule(() => run(job, next));
+			}
+		},
 	};
 }
