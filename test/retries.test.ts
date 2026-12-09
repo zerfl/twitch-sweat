@@ -30,7 +30,9 @@ test('a failed Attempt is followed by a Retry within the same Generation', async
 test('a Retry still gives the text model the name but the name never reaches the image model', async () => {
 	const app = await bootApp();
 	// A text model that writes the name into its prompt even when told not to.
-	app.fakes.textModel.replyWith('An oil painting of a blue avatar under a sign reading "Cheese_Wizard", cheese everywhere');
+	app.fakes.textModel.replyWith(
+		'An oil painting of a blue avatar under a sign reading "Cheese_Wizard", cheese everywhere',
+	);
 	app.fakes.imageModel.failNext(new Error('moderation_blocked: no'));
 
 	await app.twitch.say(BROADCASTER, '!aisweatling Cheese_Wizard oil');
