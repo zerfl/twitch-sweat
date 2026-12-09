@@ -115,12 +115,32 @@ const UPLOAD_TRIES = 3;
 // A pending Generation older than this at startup is given up on.
 const RESUME_WINDOW_MS = 10 * 60_000;
 
-/** The Trigger a stored Generation came from, for resuming it. Undefined for a kind that cannot be rebuilt from its row. */
-function restoreTrigger(row: Selectable<GenerationsTable>, requester: TwitchUser | null): Trigger | undefined {
-	if (row.trigger_kind === 'manual' && row.source !== 'import') {
-		return { kind: 'manual', source: row.source, name: row.subject_name, style: row.style, requester };
+/** The Trigger a stored Generation came from, for resuming it. Undefined when the row does not hold enough to rebuild it. */
+function restoreTrigger(
+	row: Selectable<GenerationsTable>,
+	users: { recipient: TwitchUser | null; requester: TwitchUser | null; gifter: TwitchUser | null },
+): Trigger | undefined {
+	if (row.source === 'import') return undefined;
+	if (row.trigger_kind === 'manual') {
+		return {
+			kind: 'manual',
+			source: row.source,
+			name: row.subject_name,
+			style: row.style,
+			requester: users.requester,
+		};
 	}
-	return undefined;
+	if (row.source !== 'twitch' || row.twitch_message_id === null) return undefined;
+	return {
+		kind: row.trigger_kind as SubscriptionTrigger['kind'],
+		source: 'twitch',
+		messageId: row.twitch_message_id,
+		recipient: users.recipient,
+		gifter: users.gifter,
+		communityGiftId: row.community_gift_id,
+		subTier: row.sub_tier as SubscriptionTrigger['subTier'],
+		months: row.months,
+	};
 }
 
 export function createGenerationService({
@@ -374,11 +394,12 @@ export function createGenerationService({
 					await giveUp(row.id, 'too old');
 					continue;
 				}
-				const [recipient, requester] = await Promise.all([
+				const [recipient, requester, gifter] = await Promise.all([
 					knownUser(row.recipient_user_id),
 					knownUser(row.requester_user_id),
+					knownUser(row.gifter_user_id),
 				]);
-				const trigger = restoreTrigger(row, requester);
+				const trigger = restoreTrigger(row, { recipient, requester, gifter });
 				if (!trigger) {
 					await giveUp(row.id, `cannot restore a ${row.trigger_kind} trigger`);
 					continue;

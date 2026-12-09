@@ -31,6 +31,37 @@ test('a Generation still pending at shutdown is finished after the restart', asy
 	]);
 });
 
+test('a gifted sub still pending at shutdown is made and announced after the restart, without a second Trigger', async () => {
+	const app = await bootApp({ imagesPerMinute: 1 });
+	const gifter = { id: '3001', login: 'big_spender', displayName: 'Big_Spender' };
+	await app.twitch.say(BROADCASTER, '!aisweatling first');
+	await app.twitch.notice({
+		type: 'sub_gift',
+		chatter: gifter,
+		tier: '1000',
+		recipient: viewer,
+		communityGiftId: 'gift-1',
+		messageId: 'notice-1',
+	});
+	await app.idle();
+
+	await app.restart();
+	await app.idle();
+
+	expect(app.fakes.twitchChat.sent[1]).toBe(
+		'Thank you @cheese_wizard for subscribing dnkLove This is for you: https://images.test/img-2.png',
+	);
+	const generations = await app.db
+		.selectFrom('generations')
+		.select(['trigger_kind', 'twitch_message_id', 'gifter_user_id', 'status'])
+		.orderBy('id')
+		.execute();
+	expect(generations).toEqual([
+		{ trigger_kind: 'manual', twitch_message_id: null, gifter_user_id: null, status: 'succeeded' },
+		{ trigger_kind: 'sub_gift', twitch_message_id: 'notice-1', gifter_user_id: '3001', status: 'succeeded' },
+	]);
+});
+
 test('a resumed Generation carries on from the Attempts it already made', async () => {
 	const app = await bootApp({ imagesPerMinute: 1, maxAttempts: 2 });
 	app.fakes.imageModel.failNext();
