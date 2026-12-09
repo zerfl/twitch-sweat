@@ -8,6 +8,7 @@ import * as m0005Generations from './migrations/0005_generations.ts';
 import * as m0008Meanings from './migrations/0008_meanings.ts';
 import * as m0008Settings from './migrations/0008_settings.ts';
 import * as m0012OptOutsAndBans from './migrations/0012_opt_outs_and_bans.ts';
+import * as m0013AnnouncementsAndMute from './migrations/0013_announcements_and_mute.ts';
 
 // Applied in key order. Never edit a migration that has shipped; add a new one.
 const migrations: Record<string, Migration> = {
@@ -19,6 +20,7 @@ const migrations: Record<string, Migration> = {
 	'0008_meanings': m0008Meanings,
 	'0008_settings': m0008Settings,
 	'0012_opt_outs_and_bans': m0012OptOutsAndBans,
+	'0013_announcements_and_mute': m0013AnnouncementsAndMute,
 };
 
 /** Applies pending migrations and returns their names. */
