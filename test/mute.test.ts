@@ -13,6 +13,7 @@ const announcements = (app: TestApp) =>
 		.selectFrom('announcements as a')
 		.innerJoin('generations as g', 'g.id', 'a.generation_id')
 		.select(['g.subject_name', 'g.status as generation', 'a.destination', 'a.status'])
+		.where('a.destination', '=', 'twitch')
 		.orderBy('a.id')
 		.execute();
 

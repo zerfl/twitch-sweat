@@ -81,6 +81,7 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, 
 		...discord,
 		generations,
 		botAdmins,
+		announcements,
 		logger,
 	});
 	generations.subscribe(discordInterface.announce);

@@ -1,4 +1,5 @@
 import type { Logger } from 'pino';
+import type { Announcements } from './announcements.ts';
 import type { BotAdmins } from './bot-admins.ts';
 import type { FinishedGeneration, GenerationListener, GenerationService } from './generation/service.ts';
 import { thankedFor } from './generation/subscription.ts';
@@ -17,6 +18,7 @@ export interface DiscordInterfaceDeps {
 	operatorId: string;
 	generations: GenerationService;
 	botAdmins: BotAdmins;
+	announcements: Announcements;
 	logger: Logger;
 }
 
@@ -49,6 +51,7 @@ export function createDiscordInterface({
 	operatorId,
 	generations,
 	botAdmins,
+	announcements,
 	logger,
 }: DiscordInterfaceDeps): DiscordInterface {
 	const tellOperator = (text: string) =>
@@ -114,11 +117,16 @@ export function createDiscordInterface({
 	};
 
 	// One unreachable channel must not keep the others from being told.
-	const postToChannels = async (text: string) => {
+	const postToChannels = async (text: string, told?: (status: 'sent' | 'failed') => Promise<void>) => {
 		for (const channelId of channelIds) {
-			await discord
-				.post(channelId, text)
-				.catch((err) => logger.error({ err, channelId }, 'discord channel message not sent'));
+			const status = await discord.post(channelId, text).then(
+				() => 'sent' as const,
+				(err) => {
+					logger.error({ err, channelId }, 'discord channel message not sent');
+					return 'failed' as const;
+				},
+			);
+			await told?.(status);
 		}
 	};
 
@@ -140,7 +148,11 @@ export function createDiscordInterface({
 		},
 		async announce(generation) {
 			const { trigger, subjectName, result } = generation;
-			if (result.status === 'succeeded') await postToChannels(announcement(generation, result.imageUrl));
+			if (result.status === 'succeeded') {
+				await postToChannels(announcement(generation, result.imageUrl), (status) =>
+					announcements.record(generation.id, 'discord', status),
+				);
+			}
 			if (trigger.kind === 'manual' && trigger.source === 'discord') {
 				await tellOperator(
 					result.status === 'succeeded'

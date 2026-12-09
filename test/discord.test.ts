@@ -60,6 +60,33 @@ test('a channel that cannot be reached does not keep the others from being told'
 	expect(app.fakes.discord.posts.map((post) => post.channelId)).toEqual([channelB]);
 });
 
+test('each Discord Announcement is recorded per channel as sent or failed, and Mute does not withhold it', async () => {
+	const app = await bootApp();
+	await app.twitch.say(BROADCASTER, '!mute');
+	app.fakes.discord.failNext();
+
+	await app.twitch.notice({
+		type: 'sub',
+		chatter: { id: '2001', login: 'cheese_wizard', displayName: 'Cheese_Wizard' },
+		tier: '1000',
+		isPrime: false,
+		months: 1,
+	});
+	await app.idle();
+
+	expect(app.fakes.discord.posts.map((post) => post.channelId)).toEqual([channelB]);
+	const recorded = await app.db
+		.selectFrom('announcements')
+		.select(['destination', 'status'])
+		.where('destination', '=', 'discord')
+		.orderBy('id')
+		.execute();
+	expect(recorded).toEqual([
+		{ destination: 'discord', status: 'failed' },
+		{ destination: 'discord', status: 'sent' },
+	]);
+});
+
 test('a private message from anyone but the Operator gets the "not monitored" reply and nothing else happens', async () => {
 	const app = await bootApp();
 
