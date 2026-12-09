@@ -23,6 +23,7 @@
 		"@twurple/auth": "^8.2.0",
 		"@twurple/eventsub-ws": "^8.2.0",
 		"kysely": "^0.29.9",
+		"openai": "^7.71.0",
 		"pg": "^8.23.1",
 		"pino": "^10.4.0",
 		"zod": "^4.6.7"

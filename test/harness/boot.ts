@@ -16,6 +16,8 @@ export interface TestApp {
 	/** Base URL of the real HTTP adapter, on an ephemeral port. */
 	url: string;
 	get(path: string): Promise<Response>;
+	/** Resolves once no Generation is running. One waiting for the images-per-minute limit is not running. */
+	idle(): Promise<void>;
 	stop(): Promise<void>;
 	/** Stops, then boots again on the same database and fakes, as a redeploy would. */
 	restart(): Promise<void>;
@@ -25,7 +27,7 @@ export interface TestApp {
  * Boots the core with fake ports, a fresh Postgres database and the real HTTP adapter.
  * Everything is torn down when the calling test finishes.
  */
-export async function bootApp(): Promise<TestApp> {
+export async function bootApp({ imagesPerMinute = 100 } = {}): Promise<TestApp> {
 	const db = createDatabase(await createEmptyDatabase());
 	const fakes = createFakes();
 	const logger = pino({ level: 'silent' });
@@ -33,7 +35,7 @@ export async function bootApp(): Promise<TestApp> {
 	let http: HttpServer | undefined;
 
 	const start = async () => {
-		const core = createCore({ db, ports: fakes, logger, broadcasterId: BROADCASTER.id });
+		const core = createCore({ db, ports: fakes, logger, broadcasterId: BROADCASTER.id, imagesPerMinute });
 		await core.start();
 		http = await startHttpServer({ core, port: 0, host: '127.0.0.1', logger });
 		app.core = core;
@@ -52,6 +54,7 @@ export async function bootApp(): Promise<TestApp> {
 		fakes,
 		twitch: createFakeTwitch(() => app.core),
 		get: (path: string) => fetch(app.url + path),
+		idle: () => app.core.generations.idle(),
 		stop,
 		restart: async () => {
 			await stop();

@@ -1,4 +1,12 @@
 import type { Clock, Ports } from '../../src/core/ports.ts';
+import {
+	createFakeImageHost,
+	createFakeImageModel,
+	createFakeTextModel,
+	type FakeImageHost,
+	type FakeImageModel,
+	type FakeTextModel,
+} from './generation.ts';
 import { createFakeTwitchChat, createFakeTwitchUsers, type FakeTwitchChat, type FakeTwitchUsers } from './twitch.ts';
 
 export interface FakeClock extends Clock {
@@ -50,8 +58,19 @@ export interface Fakes extends Ports {
 	clock: FakeClock;
 	twitchChat: FakeTwitchChat;
 	twitchUsers: FakeTwitchUsers;
+	textModel: FakeTextModel;
+	imageModel: FakeImageModel;
+	imageHost: FakeImageHost;
 }
 
 export function createFakes(): Fakes {
-	return { clock: createFakeClock(), twitchChat: createFakeTwitchChat(), twitchUsers: createFakeTwitchUsers() };
+	const clock = createFakeClock();
+	return {
+		clock,
+		twitchChat: createFakeTwitchChat(),
+		twitchUsers: createFakeTwitchUsers(),
+		textModel: createFakeTextModel(clock),
+		imageModel: createFakeImageModel(clock),
+		imageHost: createFakeImageHost(clock),
+	};
 }

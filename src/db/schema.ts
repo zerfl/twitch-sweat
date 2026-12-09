@@ -35,7 +35,54 @@ export interface BotAdminsTable {
 	added_at: Date;
 }
 
+export interface GenerationsTable {
+	id: GeneratedAlways<number>;
+	trigger_kind: string;
+	source: 'twitch' | 'discord' | 'import';
+	twitch_message_id: string | null;
+	subject_name: string;
+	recipient_user_id: string | null;
+	requester_user_id: string | null;
+	gifter_user_id: string | null;
+	community_gift_id: string | null;
+	sub_tier: string | null;
+	months: number | null;
+	theme: string | null;
+	/** Style keyword. */
+	style: string | null;
+	status: 'pending' | 'succeeded' | 'failed';
+	image_id: string | null;
+	/** Set when the Generation succeeds, from `generation_delivery_seq`. */
+	delivery_seq: number | null;
+	created_at: Date;
+	completed_at: Date | null;
+}
+
+export interface AttemptsTable {
+	id: GeneratedAlways<number>;
+	generation_id: number;
+	number: number;
+	/** The image prompt the text model wrote. */
+	prompt: string | null;
+	text_model: string | null;
+	image_model: string | null;
+	text_ms: number | null;
+	image_ms: number | null;
+	upload_ms: number | null;
+	text_input_tokens: number | null;
+	text_output_tokens: number | null;
+	image_input_tokens: number | null;
+	image_output_tokens: number | null;
+	outcome: 'succeeded' | 'failed';
+	failure_stage: 'text' | 'image' | 'upload' | null;
+	failure_reason: string | null;
+	started_at: Date;
+	finished_at: Date;
+}
+
 export interface Database {
+	attempts: AttemptsTable;
+	generations: GenerationsTable;
 	bot_admins: BotAdminsTable;
 	process_runs: ProcessRunsTable;
 	twitch_tokens: TwitchTokensTable;

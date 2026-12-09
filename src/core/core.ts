@@ -2,9 +2,11 @@ import { sql } from 'kysely';
 import type { Logger } from 'pino';
 import type { Db } from '../db/database.ts';
 import { migrateToLatest } from '../db/migrate.ts';
+import { createTwitchAnnouncer } from './announcer.ts';
 import { createBotAdmins } from './bot-admins.ts';
 import { createChatOutbox } from './chat-outbox.ts';
 import { createChatCommands } from './commands/index.ts';
+import { createGenerationService, type GenerationService } from './generation/service.ts';
 import { createPeople } from './people.ts';
 import { createPermissions } from './permissions.ts';
 import type { Ports } from './ports.ts';
@@ -18,6 +20,8 @@ export interface CoreDeps {
 	logger: Logger;
 	/** Twitch user ID of the one Broadcaster this instance serves. */
 	broadcasterId: string;
+	/** `OPENAI_IMAGES_PER_MINUTE`. */
+	imagesPerMinute: number;
 }
 
 export interface Health {
@@ -37,14 +41,18 @@ export interface Core {
 	handleChatNotice(notice: TwitchNotice): Promise<void>;
 	/** Where the Twitch adapter keeps the bot's token. Usable once started. */
 	twitchTokens: TwitchTokenStore;
+	/** Submit a Trigger; subscribe to Generations that end. */
+	generations: GenerationService;
 }
 
-export function createCore({ db, ports, logger, broadcasterId }: CoreDeps): Core {
+export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute }: CoreDeps): Core {
 	const chat = createChatOutbox(ports.twitchChat, ports.clock, logger);
 	const people = createPeople(db, ports.clock);
 	const botAdmins = createBotAdmins({ db, clock: ports.clock, twitchUsers: ports.twitchUsers, people, broadcasterId });
 	const permissions = createPermissions({ broadcasterId, botAdmins });
-	const runChatCommand = createChatCommands({ permissions, botAdmins });
+	const generations = createGenerationService({ db, ports, people, logger, imagesPerMinute });
+	generations.subscribe(createTwitchAnnouncer(chat));
+	const runChatCommand = createChatCommands({ permissions, botAdmins, generations });
 	// True for events from another channel in a shared chat session.
 	const isForeign = (event: { sourceBroadcasterId: string | null }) =>
 		event.sourceBroadcasterId !== null && event.sourceBroadcasterId !== broadcasterId;
@@ -52,12 +60,14 @@ export function createCore({ db, ports, logger, broadcasterId }: CoreDeps): Core
 
 	return {
 		twitchTokens: createTwitchTokenStore(db, ports.clock),
+		generations,
 		async start() {
 			const applied = await migrateToLatest(db);
 			logger.info({ applied }, 'migrations up to date');
 			run = await startProcessRun(db, ports.clock, logger);
 		},
 		async stop() {
+			generations.stop();
 			chat.stop();
 			await run?.stop();
 			run = undefined;

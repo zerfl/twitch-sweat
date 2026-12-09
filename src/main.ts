@@ -1,6 +1,8 @@
 // Composition root: the only place that reads the environment and wires real adapters to the core.
 import pino from 'pino';
+import { createCloudflareImages } from './adapters/cloudflare-images.ts';
 import { startHttpServer } from './adapters/http/server.ts';
+import { createOpenAIAdapter } from './adapters/openai.ts';
 import { systemClock } from './adapters/system-clock.ts';
 import { createTwitchAdapter } from './adapters/twitch/twitch.ts';
 import { ConfigError, loadConfig, type Config } from './config.ts';
@@ -34,15 +36,34 @@ try {
 			})
 		: undefined;
 	if (!twitch) logger.warn('TWITCH_ENABLED is false: not connecting to Twitch');
+	const openai = createOpenAIAdapter({
+		apiKey: config.OPENAI_API_KEY,
+		baseURL: config.CLOUDFLARE_AI_GATEWAY,
+		textModel: config.OPENAI_MODEL,
+		imageModel: config.OPENAI_IMAGE_MODEL,
+	});
 	const ports: Ports = {
 		clock: systemClock,
+		textModel: openai.textModel,
+		imageModel: openai.imageModel,
+		imageHost: createCloudflareImages({
+			accountId: config.CLOUDFLARE_ACCOUNT_ID,
+			apiToken: config.CLOUDFLARE_API_TOKEN,
+			publicUrl: config.CLOUDFLARE_IMAGES_URL,
+		}),
 		twitchChat: twitch?.chat ?? {
 			send: async (text) => logger.info({ text }, 'chat message not sent: Twitch is disabled'),
 		},
 		twitchUsers: twitch?.users ?? { lookupByLogin: async () => null },
 	};
 
-	const core = createCore({ db, ports, logger, broadcasterId: config.TWITCH_BROADCASTER_ID });
+	const core = createCore({
+		db,
+		ports,
+		logger,
+		broadcasterId: config.TWITCH_BROADCASTER_ID,
+		imagesPerMinute: config.OPENAI_IMAGES_PER_MINUTE,
+	});
 	await core.start();
 	// Driving adapters (Twitch EventSub, Discord) start here, after the core.
 	await twitch?.start(core);
