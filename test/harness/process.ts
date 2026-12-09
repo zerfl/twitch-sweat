@@ -13,6 +13,8 @@ export function validEnv(overrides: Record<string, string | undefined> = {}): Re
 		TWITCH_ACCESS_TOKEN: 'access-token',
 		TWITCH_REFRESH_TOKEN: 'refresh-token',
 		TWITCH_BROADCASTER_ID: '12345',
+		// The dummy credentials must never reach Twitch.
+		TWITCH_ENABLED: 'false',
 		OPENAI_API_KEY: 'openai-key',
 		OPENAI_MODEL: 'text-model',
 		OPENAI_IMAGE_MODEL: 'image-model',

@@ -16,6 +16,11 @@ const schema = z.object({
 	TWITCH_ACCESS_TOKEN: text,
 	TWITCH_REFRESH_TOKEN: text,
 	TWITCH_BROADCASTER_ID: text.regex(/^\d+$/, 'must be a numeric Twitch user ID'),
+	// false runs everything except the Twitch connection.
+	TWITCH_ENABLED: z
+		.enum(['true', 'false'])
+		.default('true')
+		.transform((value) => value === 'true'),
 
 	OPENAI_API_KEY: text,
 	OPENAI_MODEL: text,

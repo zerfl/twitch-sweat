@@ -2,6 +2,7 @@
 import pino from 'pino';
 import { startHttpServer } from './adapters/http/server.ts';
 import { systemClock } from './adapters/system-clock.ts';
+import { createTwitchAdapter } from './adapters/twitch/twitch.ts';
 import { ConfigError, loadConfig, type Config } from './config.ts';
 import { createCore } from './core/core.ts';
 import type { Ports } from './core/ports.ts';
@@ -23,11 +24,27 @@ try {
 	await waitForDatabase(db, logger);
 
 	// Real adapters for each port go here.
-	const ports: Ports = { clock: systemClock };
+	const twitch = config.TWITCH_ENABLED
+		? createTwitchAdapter({
+				clientId: config.TWITCH_CLIENT_ID,
+				clientSecret: config.TWITCH_CLIENT_SECRET,
+				broadcasterId: config.TWITCH_BROADCASTER_ID,
+				seed: { accessToken: config.TWITCH_ACCESS_TOKEN, refreshToken: config.TWITCH_REFRESH_TOKEN },
+				logger,
+			})
+		: undefined;
+	if (!twitch) logger.warn('TWITCH_ENABLED is false: not connecting to Twitch');
+	const ports: Ports = {
+		clock: systemClock,
+		twitchChat: twitch?.chat ?? {
+			send: async (text) => logger.info({ text }, 'chat message not sent: Twitch is disabled'),
+		},
+	};
 
-	const core = createCore({ db, ports, logger });
+	const core = createCore({ db, ports, logger, broadcasterId: config.TWITCH_BROADCASTER_ID });
 	await core.start();
 	// Driving adapters (Twitch EventSub, Discord) start here, after the core.
+	await twitch?.start(core);
 	const http = await startHttpServer({ core, port: config.HTTP_PORT, logger });
 	logger.info('started');
 
@@ -37,6 +54,7 @@ try {
 		stopping = true;
 		logger.info({ signal }, 'stopping');
 		try {
+			twitch?.stop();
 			await http.close();
 			await core.stop();
 			await db.destroy();

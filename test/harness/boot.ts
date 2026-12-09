@@ -5,11 +5,14 @@ import { createCore, type Core } from '../../src/core/core.ts';
 import { createDatabase, type Db } from '../../src/db/database.ts';
 import { createFakes, type Fakes } from './fakes.ts';
 import { createEmptyDatabase } from './postgres.ts';
+import { BROADCASTER, createFakeTwitch, type FakeTwitch } from './twitch.ts';
 
 export interface TestApp {
 	core: Core;
 	db: Db;
 	fakes: Fakes;
+	/** Delivers chat messages and notices as Twitch would. What the bot said is in `fakes.twitchChat.sent`. */
+	twitch: FakeTwitch;
 	/** Base URL of the real HTTP adapter, on an ephemeral port. */
 	url: string;
 	get(path: string): Promise<Response>;
@@ -30,7 +33,7 @@ export async function bootApp(): Promise<TestApp> {
 	let http: HttpServer | undefined;
 
 	const start = async () => {
-		const core = createCore({ db, ports: fakes, logger });
+		const core = createCore({ db, ports: fakes, logger, broadcasterId: BROADCASTER.id });
 		await core.start();
 		http = await startHttpServer({ core, port: 0, host: '127.0.0.1', logger });
 		app.core = core;
@@ -47,6 +50,7 @@ export async function bootApp(): Promise<TestApp> {
 	const app = {
 		db,
 		fakes,
+		twitch: createFakeTwitch(() => app.core),
 		get: (path: string) => fetch(app.url + path),
 		stop,
 		restart: async () => {

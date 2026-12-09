@@ -7,4 +7,8 @@ export const systemClock: Clock = {
 		const timer = setInterval(() => void task().catch(() => {}), intervalMs);
 		return () => clearInterval(timer);
 	},
+	after(delayMs, task) {
+		const timer = setTimeout(() => void task().catch(() => {}), delayMs);
+		return () => clearTimeout(timer);
+	},
 };

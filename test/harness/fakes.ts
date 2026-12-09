@@ -1,4 +1,5 @@
 import type { Clock, Ports } from '../../src/core/ports.ts';
+import { createFakeTwitchChat, type FakeTwitchChat } from './twitch.ts';
 
 export interface FakeClock extends Clock {
 	set(now: Date): void;
@@ -6,17 +7,26 @@ export interface FakeClock extends Clock {
 	advance(ms: number): Promise<void>;
 }
 
+interface Timer {
+	/** Absent for a one-shot timer. */
+	intervalMs?: number;
+	due: number;
+	task: () => Promise<void>;
+}
+
 export function createFakeClock(start = new Date('2026-01-01T00:00:00.000Z')): FakeClock {
 	let now = start.getTime();
-	const timers = new Set<{ intervalMs: number; due: number; task: () => Promise<void> }>();
+	const timers = new Set<Timer>();
+
+	const add = (timer: Timer) => {
+		timers.add(timer);
+		return () => void timers.delete(timer);
+	};
 
 	return {
 		now: () => new Date(now),
-		every(intervalMs, task) {
-			const timer = { intervalMs, due: now + intervalMs, task };
-			timers.add(timer);
-			return () => timers.delete(timer);
-		},
+		every: (intervalMs, task) => add({ intervalMs, due: now + intervalMs, task }),
+		after: (delayMs, task) => add({ due: now + delayMs, task }),
 		set(date) {
 			now = date.getTime();
 		},
@@ -26,7 +36,8 @@ export function createFakeClock(start = new Date('2026-01-01T00:00:00.000Z')): F
 				const next = [...timers].filter((t) => t.due <= target).sort((a, b) => a.due - b.due)[0];
 				if (!next) break;
 				now = next.due;
-				next.due += next.intervalMs;
+				if (next.intervalMs === undefined) timers.delete(next);
+				else next.due += next.intervalMs;
 				await next.task();
 			}
 			now = target;
@@ -37,8 +48,9 @@ export function createFakeClock(start = new Date('2026-01-01T00:00:00.000Z')): F
 /** Every port, faked. Add a fake here when a port is added to `Ports`. */
 export interface Fakes extends Ports {
 	clock: FakeClock;
+	twitchChat: FakeTwitchChat;
 }
 
 export function createFakes(): Fakes {
-	return { clock: createFakeClock() };
+	return { clock: createFakeClock(), twitchChat: createFakeTwitchChat() };
 }

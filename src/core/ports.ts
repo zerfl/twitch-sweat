@@ -5,8 +5,16 @@ export interface Clock {
 	now(): Date;
 	/** Runs `task` every `intervalMs` until the returned function is called. */
 	every(intervalMs: number, task: () => Promise<void>): () => void;
+	/** Runs `task` once after `delayMs` unless the returned function is called first. */
+	after(delayMs: number, task: () => Promise<void>): () => void;
+}
+
+export interface TwitchChat {
+	/** Posts `text` in the Broadcaster's chat. Rejects when Twitch refuses or drops the message. */
+	send(text: string): Promise<void>;
 }
 
 export interface Ports {
 	clock: Clock;
+	twitchChat: TwitchChat;
 }
