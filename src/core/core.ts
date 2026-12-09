@@ -8,6 +8,7 @@ import { createChatOutbox } from './chat-outbox.ts';
 import { createChatCommands } from './commands/index.ts';
 import { createDiscordInterface, type DiscordDm } from './discord.ts';
 import { createGenerationService, type GenerationService } from './generation/service.ts';
+import { decideTrigger } from './generation/subscription.ts';
 import { createPeople } from './people.ts';
 import { createPermissions } from './permissions.ts';
 import type { Ports } from './ports.ts';
@@ -108,6 +109,14 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, 
 			const seen = notice.chatter ? [notice.chatter] : [];
 			if (notice.type === 'sub_gift') seen.push(notice.recipient);
 			await people.remember(...seen);
+
+			// ticket-6: subscription notices become Triggers.
+			const decision = decideTrigger(notice);
+			if (decision.outcome === 'skip') {
+				logger.info({ kind: decision.kind, reason: decision.reason }, 'trigger skipped');
+				return;
+			}
+			await generations.submit(decision.trigger);
 		},
 	};
 }
