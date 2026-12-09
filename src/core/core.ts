@@ -2,8 +2,9 @@ import { sql } from 'kysely';
 import type { Logger } from 'pino';
 import type { Db } from '../db/database.ts';
 import { migrateToLatest } from '../db/migrate.ts';
+import { createBotAdmins } from './bot-admins.ts';
 import { createChatOutbox } from './chat-outbox.ts';
-import { runChatCommand } from './commands/index.ts';
+import { createChatCommands } from './commands/index.ts';
 import { createPeople } from './people.ts';
 import { createPermissions } from './permissions.ts';
 import type { Ports } from './ports.ts';
@@ -39,9 +40,11 @@ export interface Core {
 }
 
 export function createCore({ db, ports, logger, broadcasterId }: CoreDeps): Core {
-	const permissions = createPermissions({ broadcasterId });
 	const chat = createChatOutbox(ports.twitchChat, ports.clock, logger);
 	const people = createPeople(db, ports.clock);
+	const botAdmins = createBotAdmins({ db, clock: ports.clock, twitchUsers: ports.twitchUsers, people, broadcasterId });
+	const permissions = createPermissions({ broadcasterId, botAdmins });
+	const runChatCommand = createChatCommands({ permissions, botAdmins });
 	// True for events from another channel in a shared chat session.
 	const isForeign = (event: { sourceBroadcasterId: string | null }) =>
 		event.sourceBroadcasterId !== null && event.sourceBroadcasterId !== broadcasterId;
@@ -69,7 +72,7 @@ export function createCore({ db, ports, logger, broadcasterId }: CoreDeps): Core
 		async handleChatMessage(message) {
 			if (isForeign(message)) return;
 			await people.remember(message.chatter);
-			const reply = await runChatCommand(message, permissions);
+			const reply = await runChatCommand(message);
 			if (reply !== undefined) await chat.send(reply);
 		},
 		async handleChatNotice(notice) {

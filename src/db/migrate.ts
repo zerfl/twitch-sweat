@@ -3,12 +3,14 @@ import type { Db } from './database.ts';
 import * as m0001 from './migrations/0001_process_runs.ts';
 import * as m0002 from './migrations/0002_users.ts';
 import * as m0003 from './migrations/0003_twitch_tokens.ts';
+import * as m0004BotAdmins from './migrations/0004_bot_admins.ts';
 
 // Applied in key order. Never edit a migration that has shipped; add a new one.
 const migrations: Record<string, Migration> = {
 	'0001_process_runs': m0001,
 	'0002_users': m0002,
 	'0003_twitch_tokens': m0003,
+	'0004_bot_admins': m0004BotAdmins,
 };
 
 /** Applies pending migrations and returns their names. */
