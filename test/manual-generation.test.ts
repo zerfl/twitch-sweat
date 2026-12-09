@@ -225,3 +225,17 @@ test('!aisweatling from someone who is not a Bot Admin, or without a name, does 
 	expect(app.fakes.twitchChat.sent).toEqual([]);
 	expect(await app.db.selectFrom('generations').selectAll().execute()).toEqual([]);
 });
+
+test('when Twitch cannot be asked whose name it is, the requester is told and no Generation is made', async () => {
+	const app = await bootApp();
+	app.fakes.twitchUsers.failNext();
+
+	await app.twitch.say(BROADCASTER, '!aisweatling Bob');
+	await app.idle();
+
+	expect(app.fakes.twitchChat.sent).toEqual([
+		"Sorry, TheBroadcaster, I couldn't check Bob with Twitch just now. Please try again.",
+	]);
+	expect(await app.db.selectFrom('generations').selectAll().execute()).toEqual([]);
+	expect(app.fakes.textModel.requests).toEqual([]);
+});

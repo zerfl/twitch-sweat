@@ -27,6 +27,16 @@ export type Trigger = ManualTrigger;
 /** What `submit` made of a Trigger. Triggers that are skipped get their own status here. */
 export type Submission = { status: 'accepted'; generationId: number };
 
+/** `submit` rejects with this when Twitch could not be asked whose name it is. Nothing was recorded; the caller owes the requester a reply. */
+export class RecipientLookupError extends Error {
+	name = 'RecipientLookupError';
+	subjectName: string;
+	constructor(subjectName: string, cause: unknown) {
+		super(`Twitch user lookup failed for ${subjectName}`, { cause });
+		this.subjectName = subjectName;
+	}
+}
+
 /** A Generation that has ended, as told to subscribers. */
 export interface FinishedGeneration {
 	id: number;
@@ -275,7 +285,9 @@ export function createGenerationService({
 	return {
 		async submit(trigger) {
 			const subjectName = trigger.name.replace(/^@/, '');
-			const recipient = await ports.twitchUsers.lookupByLogin(subjectName);
+			const recipient = await ports.twitchUsers.lookupByLogin(subjectName).catch((err: unknown) => {
+				throw new RecipientLookupError(subjectName, err);
+			});
 			if (recipient) await people.remember(recipient);
 			const style = findStyle(trigger.style) ?? randomStyle();
 			const { meaning, theme } = await interpretation(subjectName, recipient);
