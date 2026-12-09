@@ -11,8 +11,8 @@ Working record of the rewrite on branch `rewrite`. Everything an agent needs to 
 
 ## Progress
 
-Merged into `rewrite`: #2, #3, #4, #6, #7, #9, #12.
-In flight when this was last updated: #5, #8, #10, #11, #13.
+Merged into `rewrite`: #2, #3, #4, #6, #7, #9, #11, #12.
+In flight when this was last updated: #5, #8, #10, #13.
 Not started: #14 (ready, held back for machine load), #15 (needs #8).
 After all tickets: code review of `rewrite`, fixes, then close the tickets.
 
@@ -178,4 +178,6 @@ Decision (found during research): the WebSocket cursor must not be the Generatio
 - Replay limit is 100, a default on `CoreDeps.replayLimit`, not an environment key. `too_far_behind` clients page `GET /sweatlings` back to their cursor.
 - The upgrade is handled in `src/adapters/http/websocket.ts` (`ws` package, `noServer`), attached in `startHttpServer`; it bypasses the HTTP route table and CORS. `http.close()` terminates open sockets (clients see 1006). Ping interval 30 s (`wsPingIntervalMs` option, real timers, not the `Clock` port).
 - Tests: `app.ws({ after, answerPings })` in `test/harness/ws.ts`; `bootApp({ replayLimit, wsPingIntervalMs })`. The no-duplicate case is deterministic (a slow Twitch chat send holds the push back); the no-loss case under concurrency is a stress test, not a forced interleaving.
+- New dependencies: `ws`, dev `@types/ws`. Not checked behind a reverse proxy or in the compose stack (the stack files are unchanged; same port).
+- Not done: no `announcements` row with destination `websocket` is written (asked for in #11's note; not in #13's acceptance criteria). The place is the listener next to `createSweatlingFeed` in `core.ts`: record `sent` after `push()` resolves and `failed` when it rejects. `test/mute.test.ts` asserts the full list of rows and would need to filter on `destination = 'twitch'`; whether a push with no client connected counts as `sent` is undecided.
 - New dependencies: `ws`, dev `@types/ws`. Not checked behind a reverse proxy or in the compose stack (the stack files are unchanged; same port).
