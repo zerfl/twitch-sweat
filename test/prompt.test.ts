@@ -1,0 +1,27 @@
+import { expect, test } from 'vitest';
+import { buildPrompt } from '../src/core/generation/prompt.ts';
+
+const style = { name: 'charcoal drawing', keyword: 'charcoal', description: 'Monochromatic shading with rough lines.' };
+
+test('the text model is given the Subject Name, the Style, and told to work the name into the scene', () => {
+	const { instructions, input } = buildPrompt({ subjectName: 'Cheese_Wizard', style });
+
+	expect(input).toBe('Name: Cheese_Wizard');
+	expect(instructions).toContain('charcoal drawing');
+	expect(instructions).toContain('Monochromatic shading with rough lines.');
+	expect(instructions).toContain('The name must be visible in the image as lettering');
+	expect(instructions).toContain('a cute BLUE round-faced avatar with blue skin');
+	expect(instructions).not.toContain('# Theme');
+});
+
+test('a Meaning is passed along with the name', () => {
+	const { input } = buildPrompt({ subjectName: 'xqzt', meaning: 'short for exquisite', style });
+
+	expect(input).toBe('Name: xqzt\nWhat the name means: short for exquisite');
+});
+
+test('a Theme gets its own section', () => {
+	const { instructions } = buildPrompt({ subjectName: 'Bob', theme: 'Halloween', style });
+
+	expect(instructions).toContain('# Theme: Halloween');
+});

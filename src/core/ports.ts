@@ -9,6 +9,33 @@ export interface Clock {
 	after(delayMs: number, task: () => Promise<void>): () => void;
 }
 
+export interface TokenUsage {
+	inputTokens: number;
+	outputTokens: number;
+}
+
+export interface TextRequest {
+	instructions: string;
+	input: string;
+}
+
+export interface TextModel {
+	/** Rejects when the model fails, refuses or returns no text. `model` is the name the provider reports. */
+	complete(request: TextRequest): Promise<{ text: string; model: string; usage: TokenUsage | null }>;
+}
+
+export interface ImageModel {
+	/** One request to the provider, never retried by the adapter, so the core can count Attempts. */
+	generate(prompt: string): Promise<{ image: Uint8Array; model: string; usage: TokenUsage | null }>;
+}
+
+export interface ImageHost {
+	/** Stores the image under an ID of the host's choosing. */
+	upload(image: Uint8Array, metadata: Record<string, unknown>): Promise<{ imageId: string }>;
+	/** Public link to a stored image. */
+	url(imageId: string): string;
+}
+
 export interface TwitchChat {
 	/** Posts `text` in the Broadcaster's chat. Rejects when Twitch refuses or drops the message. */
 	send(text: string): Promise<void>;
@@ -21,6 +48,9 @@ export interface TwitchUsers {
 
 export interface Ports {
 	clock: Clock;
+	textModel: TextModel;
+	imageModel: ImageModel;
+	imageHost: ImageHost;
 	twitchChat: TwitchChat;
 	twitchUsers: TwitchUsers;
 }
