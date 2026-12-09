@@ -5,8 +5,9 @@ import { createCore, type Core } from '../../src/core/core.ts';
 import { createDatabase, type Db } from '../../src/db/database.ts';
 import { createFakeDiscordClient, DISCORD_CHANNELS, OPERATOR_DISCORD_ID, type FakeDiscordClient } from './discord.ts';
 import { createFakes, type Fakes } from './fakes.ts';
-import { createEmptyDatabase } from './postgres.ts';
+import { createMigratedDatabase } from './postgres.ts';
 import { BROADCASTER, createFakeTwitch, type FakeTwitch } from './twitch.ts';
+import { connectWs, type WsClient, type WsConnectOptions } from './ws.ts';
 
 export interface TestApp {
 	core: Core;
@@ -19,6 +20,8 @@ export interface TestApp {
 	/** Base URL of the real HTTP adapter, on an ephemeral port. */
 	url: string;
 	get(path: string): Promise<Response>;
+	/** Connects a WebSocket client; resolves once the server has sent `live`. */
+	ws(options?: WsConnectOptions): Promise<WsClient>;
 	/** Resolves once no Generation is running. One waiting for the images-per-minute limit is not running. */
 	idle(): Promise<void>;
 	stop(): Promise<void>;
@@ -27,11 +30,15 @@ export interface TestApp {
 }
 
 /**
- * Boots the core with fake ports, a fresh Postgres database and the real HTTP adapter.
+ * Boots the core with fake ports, a fresh, already migrated Postgres database and the real HTTP adapter.
  * Everything is torn down when the calling test finishes.
  */
-export async function bootApp({ imagesPerMinute = 100 } = {}): Promise<TestApp> {
-	const db = createDatabase(await createEmptyDatabase());
+export async function bootApp({
+	imagesPerMinute = 100,
+	replayLimit = 100,
+	wsPingIntervalMs = 30_000,
+} = {}): Promise<TestApp> {
+	const db = createDatabase(await createMigratedDatabase());
 	const fakes = createFakes();
 	const logger = pino({ level: 'silent' });
 
@@ -45,9 +52,10 @@ export async function bootApp({ imagesPerMinute = 100 } = {}): Promise<TestApp> 
 			broadcasterId: BROADCASTER.id,
 			imagesPerMinute,
 			discord: { channelIds: DISCORD_CHANNELS, operatorId: OPERATOR_DISCORD_ID },
+			replayLimit,
 		});
 		await core.start();
-		http = await startHttpServer({ core, port: 0, host: '127.0.0.1', logger });
+		http = await startHttpServer({ core, port: 0, host: '127.0.0.1', logger, wsPingIntervalMs });
 		app.core = core;
 		app.url = `http://127.0.0.1:${http.port}`;
 	};
@@ -65,6 +73,7 @@ export async function bootApp({ imagesPerMinute = 100 } = {}): Promise<TestApp> 
 		twitch: createFakeTwitch(() => app.core),
 		discord: createFakeDiscordClient(() => app.core),
 		get: (path: string) => fetch(app.url + path),
+		ws: (options?: WsConnectOptions) => connectWs(app.url, options),
 		idle: () => app.core.generations.idle(),
 		stop,
 		restart: async () => {

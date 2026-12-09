@@ -8,6 +8,7 @@ import { createBotAdmins } from './bot-admins.ts';
 import { createChatOutbox } from './chat-outbox.ts';
 import { createChatCommands } from './commands/index.ts';
 import { createDiscordInterface, type DiscordDm } from './discord.ts';
+import { createInterpretation } from './generation/interpretation.ts';
 import { createGenerationService, type GenerationService } from './generation/service.ts';
 import { decideTrigger } from './generation/subscription.ts';
 import { createMute } from './mute.ts';
@@ -17,6 +18,9 @@ import { createPermissions } from './permissions.ts';
 import type { Ports } from './ports.ts';
 import { createSweatlingReader, type SweatlingReader } from './sweatling-reader.ts';
 import { startProcessRun, type ProcessRun } from './process-runs.ts';
+import { createSweatlingFeed, type SweatlingFeed } from './sweatling-feed.ts';
+import { createSettings } from './settings.ts';
+import { createMeanings } from './meanings.ts';
 import { createSkippedTriggers } from './skipped-triggers.ts';
 import { createTwitchTokenStore, type TwitchTokenStore } from './twitch-tokens.ts';
 import type { ChatMessage, TwitchNotice } from './twitch.ts';
@@ -35,6 +39,8 @@ export interface CoreDeps {
 		/** `DISCORD_ADMIN_USER_ID`: the Operator's Discord user ID. */
 		operatorId: string;
 	};
+	/** Most Sweatlings replayed to one reconnecting WebSocket client. Default 100. */
+	replayLimit?: number;
 }
 
 export interface Health {
@@ -58,20 +64,42 @@ export interface Core {
 	twitchTokens: TwitchTokenStore;
 	/** Submit a Trigger; subscribe to Generations that end. */
 	generations: GenerationService;
+	/** Succeeded Generations for connected clients, with replay from a delivery sequence. */
+	sweatlingFeed: SweatlingFeed;
 	/** Finished Sweatlings, as clients read them. */
 	sweatlings: SweatlingReader;
 }
 
-export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, discord }: CoreDeps): Core {
+export function createCore({
+	db,
+	ports,
+	logger,
+	broadcasterId,
+	imagesPerMinute,
+	discord,
+	replayLimit = 100,
+}: CoreDeps): Core {
 	const chat = createChatOutbox(ports.twitchChat, ports.clock, logger);
 	const people = createPeople(db, ports.clock);
 	const botAdmins = createBotAdmins({ db, clock: ports.clock, twitchUsers: ports.twitchUsers, people, broadcasterId });
 	const permissions = createPermissions({ broadcasterId, botAdmins });
+	const settings = createSettings(db, ports.clock);
+	const meanings = createMeanings({ db, clock: ports.clock, twitchUsers: ports.twitchUsers, people });
+	const interpretation = createInterpretation({ meanings, settings });
 	// ticket-7
 	const optOuts = createPersonList(db, ports.clock, 'opt_outs');
 	const bannedGifters = createPersonList(db, ports.clock, 'banned_gifters');
 	const skippedTriggers = createSkippedTriggers(db, ports.clock);
-	const generations = createGenerationService({ db, ports, people, logger, imagesPerMinute, optOuts, skippedTriggers });
+	const generations = createGenerationService({
+		db,
+		ports,
+		people,
+		logger,
+		imagesPerMinute,
+		optOuts,
+		skippedTriggers,
+		interpretation,
+	});
 	// ticket-11: Mute and the record of Announcements.
 	const mute = createMute(db, ports.clock);
 	const announcements = createAnnouncements(db, ports.clock);
@@ -85,6 +113,8 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, 
 		logger,
 	});
 	generations.subscribe(discordInterface.announce);
+	const sweatlingFeed = createSweatlingFeed({ db, imageHost: ports.imageHost, replayLimit });
+	generations.subscribe(({ result }) => (result.status === 'succeeded' ? sweatlingFeed.push() : undefined));
 	const runChatCommand = createChatCommands({
 		permissions,
 		botAdmins,
@@ -93,6 +123,8 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, 
 		bannedGifters,
 		twitchUsers: ports.twitchUsers,
 		people,
+		settings,
+		meanings,
 		mute,
 	});
 	// True for events from another channel in a shared chat session.
@@ -103,6 +135,7 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, 
 	return {
 		twitchTokens: createTwitchTokenStore(db, ports.clock),
 		generations,
+		sweatlingFeed,
 		sweatlings: createSweatlingReader(db, ports.imageHost),
 		async start() {
 			const applied = await migrateToLatest(db);

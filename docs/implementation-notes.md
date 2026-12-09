@@ -11,9 +11,9 @@ Working record of the rewrite on branch `rewrite`. Everything an agent needs to 
 
 ## Progress
 
-Merged into `rewrite`: #2, #3, #4, #6, #7, #9, #12.
-In flight when this was last updated: #5, #8, #10, #11, #13.
-Not started: #14 (ready, held back for machine load), #15 (needs #8).
+Merged into `rewrite`: #2, #3, #4, #6, #7, #9, #11, #12, #13.
+In flight when this was last updated: #5, #8, #10.
+Not started: #14 (ready), #15 (needs #8).
 After all tickets: code review of `rewrite`, fixes, then close the tickets.
 
 ## Notes from tickets
@@ -99,7 +99,7 @@ Decision (found during research): the WebSocket cursor must not be the Generatio
 ### From ticket 8 (Meanings and Theme, branch `ticket-8`)
 
 - Recipes are in the repo `CLAUDE.md` (Settings, Meanings, Meaning and Theme of a Generation).
-- `settings` table (migration `0008_settings`): one row, inserted by the migration, columns `singleton` (boolean PK, check true), `theme` (nullable text), `theme_updated_at`. #11 (Mute): add a migration with `muted boolean not null default false` (plus `muted_updated_at` if wanted), the column on `SettingsTable`, and `muted()` / `setMuted()` on `Settings` in `src/core/settings.ts`; only ever `update`, never insert. `settings` is a local in `createCore` and already in `CommandDeps`.
+- `settings` table (migration `0008_settings`): one row, inserted by the migration, columns `singleton` (boolean PK, check true), `theme` (nullable text), `theme_updated_at`. Ticket #11 landed with its own single-row `mute` table instead of a column here, so the spec's one `settings` row holding Theme and Mute is two tables; folding `mute.muted` into `settings` is an open cleanup, not done by either ticket. `settings` is a local in `createCore` and already in `CommandDeps`.
 - `meanings` table (migration `0008_meanings`; both keys use the reserved number 0008): `id`, `twitch_user_id` (unique, FK to `users`, nullable), `name` (unique, lowercase, nullable), `meaning`, `set_by_user_id` (nullable), `set_at`; a check constraint allows exactly one of `twitch_user_id` and `name`. Import: `people.remember` a resolved account and write an ID-keyed row, otherwise a row with the lowercase name; `set_by_user_id` null.
 - Lookup (`meanings.find(name, account)`): the account's own row wins; otherwise a row under the lowercase name still applies (a Meaning set before the name was an account, or imported). `set` on a resolved name deletes that leftover name row. A Meaning keyed by ID follows a rename and is not inherited by whoever takes the old login.
 - A Meaning whose account no longer exists on Twitch cannot be removed with `!delmeaning` (the name no longer resolves and there is no fallback to `users.login`); it is harmless because it can no longer match anyone.
@@ -178,4 +178,8 @@ Decision (found during research): the WebSocket cursor must not be the Generatio
 - Replay limit is 100, a default on `CoreDeps.replayLimit`, not an environment key. `too_far_behind` clients page `GET /sweatlings` back to their cursor.
 - The upgrade is handled in `src/adapters/http/websocket.ts` (`ws` package, `noServer`), attached in `startHttpServer`; it bypasses the HTTP route table and CORS. `http.close()` terminates open sockets (clients see 1006). Ping interval 30 s (`wsPingIntervalMs` option, real timers, not the `Clock` port).
 - Tests: `app.ws({ after, answerPings })` in `test/harness/ws.ts`; `bootApp({ replayLimit, wsPingIntervalMs })`. The no-duplicate case is deterministic (a slow Twitch chat send holds the push back); the no-loss case under concurrency is a stress test, not a forced interleaving.
+- When #5 (Retries) is merged, `a failed Generation is not sent` in `test/websocket.test.ts` needs `bootApp({ maxAttempts: 1 })`: it scripts a single image failure, which a Retry would recover from.
+- Not done: no `announcements` row with destination `websocket` is written (asked for in #11's note; not in #13's acceptance criteria). The place is the listener next to `createSweatlingFeed` in `core.ts`: record `sent` after `push()` resolves and `failed` when it rejects. `test/mute.test.ts` asserts the full list of rows and would need to filter on `destination = 'twitch'`; whether a push with no client connected counts as `sent` is undecided.
+- New dependencies: `ws`, dev `@types/ws`. Not checked behind a reverse proxy or in the compose stack (the stack files are unchanged; same port).
+- Not done: no `announcements` row with destination `websocket` is written (asked for in #11's note; not in #13's acceptance criteria). The place is the listener next to `createSweatlingFeed` in `core.ts`: record `sent` after `push()` resolves and `failed` when it rejects. `test/mute.test.ts` asserts the full list of rows and would need to filter on `destination = 'twitch'`; whether a push with no client connected counts as `sent` is undecided.
 - New dependencies: `ws`, dev `@types/ws`. Not checked behind a reverse proxy or in the compose stack (the stack files are unchanged; same port).
