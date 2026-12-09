@@ -121,3 +121,17 @@ Decision (found during research): the WebSocket cursor must not be the Generatio
 - New config key `DISCORD_ENABLED` (default true); `validEnv()` sets it to `false`.
 - Adapter `src/adapters/discord.ts` (discord.js 14): logs in in the background, retries a failed login every 30 s, never fails startup; sends reject while not connected (the core logs them). Checked with no network (login fails, process stays up, stop is clean); never run against live Discord, so receiving DMs, `users.send` and channel posts are unverified. A wrong ID in `DISCORD_CHANNELS` is logged as an error once connected.
 - Not done: `connection_events` for Discord (the hooks are the `Shard*` log lines in the adapter) and `command_invocations` for Operator commands; neither table exists yet.
+
+### From ticket 5 (Retries and resilience, branch `ticket-5`)
+
+- Details are in the repo `CLAUDE.md` under "Attempts, Retries and resume".
+- `CoreDeps`/`GenerationDeps` have `maxAttempts` (= `MAX_RETRIES`, total Attempts including the first); `bootApp({ maxAttempts })` defaults to 3, so a single scripted failure no longer fails a Generation: use `bootApp({ maxAttempts: 1 })` or script a failure per Attempt (the upload needs 3 `failNext()` per Attempt).
+- `core.start()` resumes pending Generations no older than 10 minutes. `restoreTrigger` in `src/core/generation/service.ts` rebuilds the Trigger from the `generations` row (Manual and subscription Triggers are covered). Anything a later ticket adds to a Trigger that listeners or the pipeline need must be stored on the row and restored there. A Discord Manual Generation resumes with `source: 'discord'`, `requester: null`; a listener that matches replies by an in-memory map of `generationId` will not recognise it after a restart.
+- Generations failed at startup (older than 10 minutes, no Attempts left, row cannot be rebuilt) are not told to subscribers, so nobody gets an apology for them: the Twitch chat port rejects sends until the adapter has started, which is after `core.start()`.
+- #8: `resume()` takes the Theme from the row and asks `interpretation(subjectName, recipient)` again for the Meaning; keep that signature or adjust the call.
+- #7: resume does not re-check Opt-outs; a Generation accepted before the Opt-out is still made.
+- #10: `generations.submit` rejects with `RecipientLookupError` (exported from `service.ts`, has `subjectName`) when Helix fails; catch it and DM a reply, as `commands/aisweatling.ts` does for chat. Admin commands (`!addadmin`, `!deladmin`) still give no reply on a Helix failure.
+- On a Retry the core strips the Subject Name (whole word, any case, with surrounding double quotes) from the text model's answer before the image call; the stored `attempts.prompt` is the stripped one. A name that is also an ordinary word (e.g. "Blue") is stripped too.
+- Upload tries within an Attempt are immediate (no delay between them).
+- In-flight Generations are still not awaited at shutdown; in production they stay pending and are resumed. In a test, `app.restart()` while one is in flight would run it twice.
+- Under heavy machine load (several suites at once) unrelated tests hit the 20 s timeout or the Postgres container health check; rerun before suspecting the code.
