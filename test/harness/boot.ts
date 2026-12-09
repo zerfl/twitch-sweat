@@ -1,0 +1,65 @@
+import pino from 'pino';
+import { onTestFinished } from 'vitest';
+import { startHttpServer, type HttpServer } from '../../src/adapters/http/server.ts';
+import { createCore, type Core } from '../../src/core/core.ts';
+import { createDatabase, type Db } from '../../src/db/database.ts';
+import { createFakes, type Fakes } from './fakes.ts';
+import { createEmptyDatabase } from './postgres.ts';
+
+export interface TestApp {
+	core: Core;
+	db: Db;
+	fakes: Fakes;
+	/** Base URL of the real HTTP adapter, on an ephemeral port. */
+	url: string;
+	get(path: string): Promise<Response>;
+	stop(): Promise<void>;
+	/** Stops, then boots again on the same database and fakes, as a redeploy would. */
+	restart(): Promise<void>;
+}
+
+/**
+ * Boots the core with fake ports, a fresh Postgres database and the real HTTP adapter.
+ * Everything is torn down when the calling test finishes.
+ */
+export async function bootApp(): Promise<TestApp> {
+	const db = createDatabase(await createEmptyDatabase());
+	const fakes = createFakes();
+	const logger = pino({ level: 'silent' });
+
+	let http: HttpServer | undefined;
+
+	const start = async () => {
+		const core = createCore({ db, ports: fakes, logger });
+		await core.start();
+		http = await startHttpServer({ core, port: 0, host: '127.0.0.1', logger });
+		app.core = core;
+		app.url = `http://127.0.0.1:${http.port}`;
+	};
+	const stop = async () => {
+		if (!http) return;
+		const server = http;
+		http = undefined;
+		await server.close();
+		await app.core.stop();
+	};
+
+	const app = {
+		db,
+		fakes,
+		get: (path: string) => fetch(app.url + path),
+		stop,
+		restart: async () => {
+			await stop();
+			await start();
+		},
+	} as TestApp;
+
+	onTestFinished(async () => {
+		await stop();
+		await db.destroy().catch(() => {});
+	});
+
+	await start();
+	return app;
+}

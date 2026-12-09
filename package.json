@@ -1,52 +1,35 @@
 {
 	"name": "twitch-sweat",
-	"version": "1.8.4",
-	"description": "",
+	"version": "2.0.0",
+	"private": true,
+	"description": "Sweatling bot: rewards Twitch subscription activity with a generated avatar",
 	"type": "module",
-	"main": "src/index.ts",
+	"engines": {
+		"node": ">=24"
+	},
 	"scripts": {
-		"start": "node --import tsx src/index.ts",
-		"dev": "tsx watch src/index.ts",
-		"test": "mocha -r tsx 'tests/**/*.test.ts'"
+		"start": "node src/main.ts",
+		"dev": "node --watch --env-file-if-exists=.env src/main.ts",
+		"test": "vitest run",
+		"test:watch": "vitest",
+		"typecheck": "tsc --noEmit",
+		"format": "prettier --write ."
 	},
-	"keywords": [],
-	"author": "",
 	"license": "ISC",
-	"devDependencies": {
-		"@types/chai": "^4.3.11",
-		"@types/express": "^5.0.0",
-		"@types/mocha": "^10.0.6",
-		"@types/node": "^20.17.10",
-		"@typescript-eslint/eslint-plugin": "^8.18.1",
-		"@typescript-eslint/parser": "^8.18.1",
-		"chai": "^4.3.10",
-		"eslint": "^9.17.0",
-		"eslint-config-prettier": "^9.1.0",
-		"mocha": "^10.2.0",
-		"prettier": "^3.1.1",
-		"ts-node": "^10.9.2",
-		"tslib": "^2.6.2",
-		"tsx": "^4.6.2",
-		"typescript": "^5.3.3"
-	},
-	"dependencies": {
-		"@twurple/api": "^7.2.1",
-		"@twurple/auth": "^7.2.1",
-		"@twurple/easy-bot": "^7.2.1",
-		"axios": "^1.6.7",
-		"discord.js": "^14.14.1",
-		"dotenv": "^16.3.1",
-		"form-data": "^4.0.5",
-		"joi": "^17.13.3",
-		"nanoid": "^5.0.4",
-		"openai": "^6.14.0",
-		"throttled-queue": "^2.1.4",
-		"zod": "^3.23.8"
-	},
 	"packageManager": "pnpm@10.15.0",
-	"pnpm": {
-		"onlyBuiltDependencies": [
-			"esbuild"
-		]
+	"dependencies": {
+		"kysely": "^0.29.9",
+		"pg": "^8.23.1",
+		"pino": "^10.4.0",
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"@testcontainers/postgresql": "^12.2.2",
+		"@types/node": "^24.19.4",
+		"@types/pg": "^8.23.1",
+		"prettier": "^3.10.2",
+		"testcontainers": "^12.2.2",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2"
 	}
 }
