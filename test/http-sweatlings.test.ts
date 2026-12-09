@@ -39,7 +39,7 @@ test('a single Sweatling is served by its ID', async () => {
 });
 
 test('a failed or pending Generation is not served as a Sweatling', async () => {
-	const app = await bootApp();
+	const app = await bootApp({ maxAttempts: 1 });
 	app.fakes.imageModel.failNext();
 	const [failed] = await makeSweatlings(app, 'Bob');
 	const hold = app.fakes.imageModel.holdNext();
@@ -67,7 +67,7 @@ test('an unknown Sweatling ID is not found and a malformed one is rejected', asy
 });
 
 test('recent Sweatlings are listed newest first and paged by cursor', async () => {
-	const app = await bootApp();
+	const app = await bootApp({ maxAttempts: 1 });
 	app.fakes.imageModel.failNext();
 	await makeSweatlings(app, 'Failed');
 	const [a, b, c] = await makeSweatlings(app, 'Anna', 'Bert', 'Cleo');

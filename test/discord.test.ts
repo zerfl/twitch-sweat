@@ -41,7 +41,7 @@ test('a subscription-triggered Sweatling is posted to Discord with thanks for su
 });
 
 test('a failed Generation is not posted to Discord', async () => {
-	const app = await bootApp();
+	const app = await bootApp({ maxAttempts: 1 });
 	app.fakes.imageModel.failNext();
 
 	await app.twitch.say(BROADCASTER, '!aisweatling Bob');
@@ -191,7 +191,7 @@ test('the Operator hears about each name as it finishes, while a slower one is s
 });
 
 test('the Operator is told which name failed, and the failure is not posted to the channels', async () => {
-	const app = await bootApp();
+	const app = await bootApp({ maxAttempts: 1 });
 	app.fakes.imageModel.failNext();
 
 	await app.discord.dm(OPERATOR_DISCORD_ID, '!generateimage Bob');

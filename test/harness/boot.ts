@@ -35,6 +35,7 @@ export interface TestApp {
  */
 export async function bootApp({
 	imagesPerMinute = 100,
+	maxAttempts = 3,
 	replayLimit = 100,
 	wsPingIntervalMs = 30_000,
 } = {}): Promise<TestApp> {
@@ -52,6 +53,7 @@ export async function bootApp({
 			broadcasterId: BROADCASTER.id,
 			imagesPerMinute,
 			discord: { channelIds: DISCORD_CHANNELS, operatorId: OPERATOR_DISCORD_ID },
+			maxAttempts,
 			replayLimit,
 		});
 		await core.start();

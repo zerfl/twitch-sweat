@@ -39,6 +39,8 @@ export interface CoreDeps {
 		/** `DISCORD_ADMIN_USER_ID`: the Operator's Discord user ID. */
 		operatorId: string;
 	};
+	/** `MAX_RETRIES`: Attempts per Generation, the first included. */
+	maxAttempts: number;
 	/** Most Sweatlings replayed to one reconnecting WebSocket client. Default 100. */
 	replayLimit?: number;
 }
@@ -77,6 +79,7 @@ export function createCore({
 	broadcasterId,
 	imagesPerMinute,
 	discord,
+	maxAttempts,
 	replayLimit = 100,
 }: CoreDeps): Core {
 	const chat = createChatOutbox(ports.twitchChat, ports.clock, logger);
@@ -96,6 +99,7 @@ export function createCore({
 		people,
 		logger,
 		imagesPerMinute,
+		maxAttempts,
 		optOuts,
 		skippedTriggers,
 		interpretation,
@@ -141,6 +145,7 @@ export function createCore({
 			const applied = await migrateToLatest(db);
 			logger.info({ applied }, 'migrations up to date');
 			run = await startProcessRun(db, ports.clock, logger);
+			await generations.resume();
 		},
 		async stop() {
 			generations.stop();

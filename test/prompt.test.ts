@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { buildPrompt } from '../src/core/generation/prompt.ts';
+import { buildPrompt, withoutName } from '../src/core/generation/prompt.ts';
 
 const style = { name: 'charcoal drawing', keyword: 'charcoal', description: 'Monochromatic shading with rough lines.' };
 
@@ -18,6 +18,30 @@ test('a Meaning is passed along with the name', () => {
 	const { input } = buildPrompt({ subjectName: 'xqzt', meaning: 'short for exquisite', style });
 
 	expect(input).toBe('Name: xqzt\nWhat the name means: short for exquisite');
+});
+
+test('a Retry still passes the name and Meaning for interpretation but forbids writing the name', () => {
+	const { instructions, input } = buildPrompt({
+		subjectName: 'xqzt',
+		meaning: 'short for exquisite',
+		theme: 'Halloween',
+		style,
+		retry: true,
+	});
+
+	expect(input).toBe('Name: xqzt\nWhat the name means: short for exquisite');
+	expect(instructions).toContain('The name must not appear anywhere in your prompt');
+	expect(instructions).not.toContain('The name must be visible in the image as lettering');
+	expect(instructions).not.toContain('write the name verbatim');
+	expect(instructions).toContain('charcoal drawing');
+	expect(instructions).toContain('# Theme: Halloween');
+});
+
+test('the name is taken out of a prompt wherever it stands alone, whatever its case or quoting', () => {
+	expect(withoutName('A cartoon of an avatar holding a sign reading "ART", art supplies around.', 'Art')).toBe(
+		'A cartoon of an avatar holding a sign reading, supplies around.',
+	);
+	expect(withoutName('An avatar who is c++ (really) tired', 'C++ (really)')).toBe('An avatar who is tired');
 });
 
 test('a Theme gets its own section', () => {
