@@ -1,0 +1,76 @@
+# Sweatling Bot
+
+A bot that rewards Twitch subscription activity in one channel with an AI-generated avatar image, announced in chat, Discord and to connected clients.
+
+## Language
+
+### People
+
+**Broadcaster**:
+The single Twitch channel owner this instance serves.
+_Avoid_: Streamer, channel
+
+**Recipient**:
+The person a Sweatling is made for.
+_Avoid_: Target, user
+
+**Gifter**:
+The person who paid for a gifted subscription; anonymous when Twitch hides who they are.
+
+**Banned Gifter**:
+A Gifter whose gifts never trigger a Generation, for themselves or for the people they gift to.
+
+**Bot Admin**:
+A person allowed to run privileged commands; the Broadcaster always counts as one.
+_Avoid_: Mod, moderator
+
+**Opt-out**:
+A person's standing choice never to be the Recipient of a Sweatling.
+_Avoid_: Ignore list, ignored user
+
+### Generating
+
+**Sweatling**:
+The finished avatar image made for a Recipient.
+_Avoid_: Image, picture, generation
+
+**Trigger**:
+The occurrence that asks for a Sweatling: a subscription event, or a Manual Generation.
+_Avoid_: Event
+
+**Manual Generation**:
+A Trigger issued by a Bot Admin for a name they type, which need not belong to a real Twitch account.
+_Avoid_: Custom generation
+
+**Generation**:
+One Trigger's whole effort to produce a Sweatling, from start to success or final failure.
+_Avoid_: Job, request
+
+**Attempt**:
+One full run of the pipeline within a Generation.
+
+**Retry**:
+Any Attempt after the first. It still interprets the Subject Name, but the name is never written into the image prompt, so a name the image model objects to cannot fail the Generation twice.
+_Avoid_: Regeneration
+
+**Subject Name**:
+The name a Sweatling is about: the Recipient's display name, or the typed name of a Manual Generation.
+_Avoid_: Username, target
+
+**Meaning**:
+A Bot Admin's explanation of what a name really stands for, used in place of guessing.
+
+**Theme**:
+An optional motif the Broadcaster's Sweatlings currently share.
+
+**Style**:
+The art style of a Sweatling, picked at random unless a Manual Generation names one.
+_Avoid_: Template
+
+### Telling people
+
+**Announcement**:
+The message that tells one place (Twitch chat, a Discord channel, or connected clients) about a finished Generation.
+
+**Mute**:
+The state in which Announcements are withheld from Twitch chat only.
