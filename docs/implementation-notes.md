@@ -121,3 +121,15 @@ Decision (found during research): the WebSocket cursor must not be the Generatio
 - New config key `DISCORD_ENABLED` (default true); `validEnv()` sets it to `false`.
 - Adapter `src/adapters/discord.ts` (discord.js 14): logs in in the background, retries a failed login every 30 s, never fails startup; sends reject while not connected (the core logs them). Checked with no network (login fails, process stays up, stop is clean); never run against live Discord, so receiving DMs, `users.send` and channel posts are unverified. A wrong ID in `DISCORD_CHANNELS` is logged as an error once connected.
 - Not done: `connection_events` for Discord (the hooks are the `Shard*` log lines in the adapter) and `command_invocations` for Operator commands; neither table exists yet.
+
+## From ticket 11 (Mute and the record of Announcements, branch `ticket-11`)
+
+- Recipes are in the repo `CLAUDE.md` (Mute, Record of Announcements).
+- Migration `0013_announcements_and_mute` creates both tables. `announcements`: `id`, `generation_id` (FK), `destination` (`twitch | discord | websocket`, check constraint), `status` (`sent | muted | failed`, check constraint), `created_at`. One row per Announcement; there is no per-channel column, so a Discord destination with several channels writes one row per channel with the same `destination`, or adds a column in its own migration.
+- #10 and #13: record through the shared `announcements` local in `createCore` (`createAnnouncements(db, clock).record(generationId, destination, status)`, `src/core/announcements.ts`). Nothing in Discord or WebSocket code records yet. Mute never applies to them.
+- Mute is its own single-row table `mute` (`singleton`, `muted`, `updated_at`), not a column on `settings`, because #8's `0008_settings` had not landed when this was built. `src/core/mute.ts` is the only code that reads or writes it, so folding it into `settings` later is one new migration (add `muted`, copy the value, drop `mute`) plus that file.
+- Twitch rows: a subscription Announcement is `muted`, `sent` or `failed`; the Twitch reply to a Manual Generation is also recorded (`sent` or `failed`, never `muted`). A Manual Generation issued from Discord gets no Twitch row.
+- `ChatOutbox.send(text, onOutcome?)`: the optional callback is told `sent` or `failed` when the message actually leaves, which can be later than `send` resolving if it waited for the chat rate limit. A message dropped at shutdown while waiting gets no row at all.
+- `!mute` / `!unmute` are idempotent and always confirm; nothing records who muted.
+- `createTwitchAnnouncer` now takes `{ chat, mute, announcements }`.
+- Flaky under load, not caused by this ticket: with several agents running suites at once (load average above 15) tests hit the 20 s timeout at random, and `manual-generation.test.ts` "delivery sequence numbers follow the order Generations succeed in" can fail because the second Generation may reach the image model before the first, so `holdNext()` holds the wrong one.
