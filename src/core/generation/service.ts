@@ -25,7 +25,10 @@ export interface ManualTrigger {
 export type Trigger = ManualTrigger;
 
 /** What `submit` made of a Trigger. Triggers that are skipped get their own status here. */
-export type Submission = { status: 'accepted'; generationId: number };
+export type Submission =
+	| { status: 'accepted'; generationId: number }
+	// Never returned until Opt-outs exist; callers already word it.
+	| { status: 'skipped'; reason: 'opted_out' };
 
 /** A Generation that has ended, as told to subscribers. */
 export interface FinishedGeneration {

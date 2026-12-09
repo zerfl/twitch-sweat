@@ -46,6 +46,13 @@ export interface TwitchUsers {
 	lookupByLogin(login: string): Promise<{ id: string; login: string; displayName: string } | null>;
 }
 
+export interface Discord {
+	/** Posts `text` in a channel. Rejects when Discord refuses or cannot be reached. */
+	post(channelId: string, text: string): Promise<void>;
+	/** Sends `text` to a Discord user privately. Rejects when Discord refuses or cannot be reached. */
+	dm(userId: string, text: string): Promise<void>;
+}
+
 export interface Ports {
 	clock: Clock;
 	textModel: TextModel;
@@ -53,4 +60,5 @@ export interface Ports {
 	imageHost: ImageHost;
 	twitchChat: TwitchChat;
 	twitchUsers: TwitchUsers;
+	discord: Discord;
 }

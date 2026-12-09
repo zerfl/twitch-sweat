@@ -3,6 +3,7 @@ import { onTestFinished } from 'vitest';
 import { startHttpServer, type HttpServer } from '../../src/adapters/http/server.ts';
 import { createCore, type Core } from '../../src/core/core.ts';
 import { createDatabase, type Db } from '../../src/db/database.ts';
+import { createFakeDiscordClient, DISCORD_CHANNELS, OPERATOR_DISCORD_ID, type FakeDiscordClient } from './discord.ts';
 import { createFakes, type Fakes } from './fakes.ts';
 import { createEmptyDatabase } from './postgres.ts';
 import { BROADCASTER, createFakeTwitch, type FakeTwitch } from './twitch.ts';
@@ -13,6 +14,8 @@ export interface TestApp {
 	fakes: Fakes;
 	/** Delivers chat messages and notices as Twitch would. What the bot said is in `fakes.twitchChat.sent`. */
 	twitch: FakeTwitch;
+	/** Delivers private messages as Discord would. What the bot sent is in `fakes.discord.posts` and `.dms`. */
+	discord: FakeDiscordClient;
 	/** Base URL of the real HTTP adapter, on an ephemeral port. */
 	url: string;
 	get(path: string): Promise<Response>;
@@ -35,7 +38,14 @@ export async function bootApp({ imagesPerMinute = 100 } = {}): Promise<TestApp> 
 	let http: HttpServer | undefined;
 
 	const start = async () => {
-		const core = createCore({ db, ports: fakes, logger, broadcasterId: BROADCASTER.id, imagesPerMinute });
+		const core = createCore({
+			db,
+			ports: fakes,
+			logger,
+			broadcasterId: BROADCASTER.id,
+			imagesPerMinute,
+			discord: { channelIds: DISCORD_CHANNELS, operatorId: OPERATOR_DISCORD_ID },
+		});
 		await core.start();
 		http = await startHttpServer({ core, port: 0, host: '127.0.0.1', logger });
 		app.core = core;
@@ -53,6 +63,7 @@ export async function bootApp({ imagesPerMinute = 100 } = {}): Promise<TestApp> 
 		db,
 		fakes,
 		twitch: createFakeTwitch(() => app.core),
+		discord: createFakeDiscordClient(() => app.core),
 		get: (path: string) => fetch(app.url + path),
 		idle: () => app.core.generations.idle(),
 		stop,

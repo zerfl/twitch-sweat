@@ -1,4 +1,5 @@
 import type { Clock, Ports } from '../../src/core/ports.ts';
+import { createFakeDiscord, type FakeDiscord } from './discord.ts';
 import {
 	createFakeImageHost,
 	createFakeImageModel,
@@ -61,6 +62,7 @@ export interface Fakes extends Ports {
 	textModel: FakeTextModel;
 	imageModel: FakeImageModel;
 	imageHost: FakeImageHost;
+	discord: FakeDiscord;
 }
 
 export function createFakes(): Fakes {
@@ -72,5 +74,6 @@ export function createFakes(): Fakes {
 		textModel: createFakeTextModel(clock),
 		imageModel: createFakeImageModel(clock),
 		imageHost: createFakeImageHost(clock),
+		discord: createFakeDiscord(),
 	};
 }

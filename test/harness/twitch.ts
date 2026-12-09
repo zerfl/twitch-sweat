@@ -31,16 +31,22 @@ export interface FakeTwitchUsers extends TwitchUsers {
 	add(...users: TwitchUser[]): void;
 	/** Logins that reached Helix, oldest first. */
 	lookups: string[];
+	/** Makes the next lookup fail, as a Helix outage would. */
+	failNext(error?: Error): void;
 }
 
 export function createFakeTwitchUsers(): FakeTwitchUsers {
+	const failures: Error[] = [];
 	const users: FakeTwitchUsers = {
 		known: [],
 		lookups: [],
+		failNext: (error = new Error('lookup failed')) => void failures.push(error),
 		add: (...added) => void users.known.push(...added),
 		async lookupByLogin(login) {
 			if (!isTwitchLogin(login)) return null;
 			users.lookups.push(login);
+			const failure = failures.shift();
+			if (failure) throw failure;
 			const found = users.known.find((user) => user.login === login.toLowerCase());
 			return found ? { ...found } : null;
 		},

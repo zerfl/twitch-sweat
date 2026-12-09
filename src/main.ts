@@ -1,6 +1,7 @@
 // Composition root: the only place that reads the environment and wires real adapters to the core.
 import pino from 'pino';
 import { createCloudflareImages } from './adapters/cloudflare-images.ts';
+import { createDiscordAdapter } from './adapters/discord.ts';
 import { startHttpServer } from './adapters/http/server.ts';
 import { createOpenAIAdapter } from './adapters/openai.ts';
 import { systemClock } from './adapters/system-clock.ts';
@@ -36,6 +37,10 @@ try {
 			})
 		: undefined;
 	if (!twitch) logger.warn('TWITCH_ENABLED is false: not connecting to Twitch');
+	const discord = config.DISCORD_ENABLED
+		? createDiscordAdapter({ token: config.DISCORD_BOT_TOKEN, channelIds: config.DISCORD_CHANNELS, logger })
+		: undefined;
+	if (!discord) logger.warn('DISCORD_ENABLED is false: not connecting to Discord');
 	const openai = createOpenAIAdapter({
 		apiKey: config.OPENAI_API_KEY,
 		baseURL: config.CLOUDFLARE_AI_GATEWAY,
@@ -55,6 +60,10 @@ try {
 			send: async (text) => logger.info({ text }, 'chat message not sent: Twitch is disabled'),
 		},
 		twitchUsers: twitch?.users ?? { lookupByLogin: async () => null },
+		discord: discord?.discord ?? {
+			post: async (channelId, text) => logger.info({ channelId, text }, 'message not posted: Discord is disabled'),
+			dm: async (userId, text) => logger.info({ userId, text }, 'private message not sent: Discord is disabled'),
+		},
 	};
 
 	const core = createCore({
@@ -63,10 +72,13 @@ try {
 		logger,
 		broadcasterId: config.TWITCH_BROADCASTER_ID,
 		imagesPerMinute: config.OPENAI_IMAGES_PER_MINUTE,
+		discord: { channelIds: config.DISCORD_CHANNELS, operatorId: config.DISCORD_ADMIN_USER_ID },
 	});
 	await core.start();
 	// Driving adapters (Twitch EventSub, Discord) start here, after the core.
 	await twitch?.start(core);
+	// Not awaited: Discord being unreachable must not keep the bot from starting.
+	discord?.start(core);
 	const http = await startHttpServer({ core, port: config.HTTP_PORT, logger });
 	logger.info('started');
 
@@ -77,6 +89,7 @@ try {
 		logger.info({ signal }, 'stopping');
 		try {
 			twitch?.stop();
+			await discord?.stop();
 			await http.close();
 			await core.stop();
 			await db.destroy();
