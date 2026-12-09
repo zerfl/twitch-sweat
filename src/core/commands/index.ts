@@ -7,6 +7,10 @@ import { aisweatling } from './aisweatling.ts';
 import type { Command } from './command.ts';
 import { ping, quack, say, uguu } from './fun.ts';
 import { myai } from './myai.ts';
+import type { Meanings } from '../meanings.ts';
+import type { Settings } from '../settings.ts';
+import { meaningCommands } from './meanings.ts';
+import { themeCommands } from './theme.ts';
 import { banCommands, optOutCommands } from './opt-outs-and-bans.ts';
 import type { People } from '../people.ts';
 import type { PersonList } from '../person-list.ts';
@@ -18,6 +22,8 @@ export interface CommandDeps {
 	permissions: Permissions;
 	botAdmins: BotAdmins;
 	generations: GenerationService;
+	settings: Settings;
+	meanings: Meanings;
 	// ticket-7
 	optOuts: PersonList;
 	bannedGifters: PersonList;
@@ -44,6 +50,7 @@ export function createChatCommands(deps: CommandDeps): ChatCommandRunner {
 		...optOutCommands(deps.optOuts),
 		...banCommands(deps),
 	];
+	commands.push(...themeCommands(deps.settings), ...meaningCommands(deps.meanings));
 	commands.push(...muteCommands(deps.mute));
 	const byName = new Map(commands.map((command) => [command.name, command]));
 

@@ -7,6 +7,7 @@ import type { PersonList } from '../person-list.ts';
 import type { Ports } from '../ports.ts';
 import type { SkippedTriggers } from '../skipped-triggers.ts';
 import type { TwitchUser } from '../twitch.ts';
+import type { Interpretation } from './interpretation.ts';
 import { buildPrompt } from './prompt.ts';
 import { createRateLimiter } from './rate-limiter.ts';
 import { findStyle, randomStyle, type Style } from './styles.ts';
@@ -70,6 +71,7 @@ export interface GenerationDeps {
 	logger: Logger;
 	/** Attempts started per minute, across all Generations. */
 	imagesPerMinute: number;
+	interpretation: Interpretation;
 	optOuts: PersonList;
 	skippedTriggers: SkippedTriggers;
 }
@@ -105,18 +107,13 @@ export function createGenerationService({
 	people,
 	logger,
 	imagesPerMinute,
+	interpretation,
 	optOuts,
 	skippedTriggers,
 }: GenerationDeps): GenerationService {
 	const { clock } = ports;
 	const queue = createRateLimiter(clock, imagesPerMinute, 60_000);
 	const listeners = new Set<GenerationListener>();
-
-	// Meaning and Theme for a Generation. Nothing stores them yet; look them up here.
-	const interpretation = async (_subjectName: string, _recipient: TwitchUser | null) => ({
-		meaning: null as string | null,
-		theme: null as string | null,
-	});
 
 	/** One run of the pipeline: text model, image model, upload. Never rejects; the row says how it went. */
 	const attempt = async (job: Job, number: number): Promise<{ imageId: string } | undefined> => {

@@ -80,6 +80,25 @@ export interface AttemptsTable {
 	finished_at: Date;
 }
 
+/** Always exactly one row. */
+export interface SettingsTable {
+	singleton: Generated<boolean>;
+	theme: string | null;
+	theme_updated_at: Date | null;
+}
+
+/** Exactly one of `twitch_user_id` and `name` is set. */
+export interface MeaningsTable {
+	id: GeneratedAlways<number>;
+	twitch_user_id: string | null;
+	/** Lowercase; for names that are not a Twitch account. */
+	name: string | null;
+	meaning: string;
+	/** Null when imported. */
+	set_by_user_id: string | null;
+	set_at: Date;
+}
+
 // ticket-7
 /** Shape shared by `opt_outs` and `banned_gifters`. Exactly one of `twitch_user_id` and `login` is set. */
 export interface PersonListTable {
@@ -122,6 +141,8 @@ export interface MuteTable {
 }
 
 export interface Database {
+	meanings: MeaningsTable;
+	settings: SettingsTable;
 	announcements: AnnouncementsTable;
 	mute: MuteTable;
 	attempts: AttemptsTable;
