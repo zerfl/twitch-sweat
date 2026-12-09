@@ -1,21 +1,13 @@
-# Use a smaller Node.js (Alpine) base image
-FROM node:20-alpine
+FROM node:24-alpine
 
-# Install pnpm globally
-RUN npm install -g pnpm@10.15.0
-
-# Create app directory
 WORKDIR /usr/src/app
+RUN corepack enable
 
-# Install app dependencies
-# Copy package.json and pnpm-lock.yaml
 COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile --prod
 
-# Install dependencies using pnpm
-RUN pnpm install --frozen-lockfile
+COPY src ./src
 
-# Bundle app source
-COPY . .
-
-# Run the TypeScript file directly using tsx
-CMD [ "node", "--import", "tsx", "src/index.ts" ]
+ENV NODE_ENV=production
+USER node
+CMD ["node", "src/main.ts"]

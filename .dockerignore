@@ -1,10 +1,9 @@
 node_modules
 .git
 .idea
-.devcontainer
 .claude
-dist
-tests
+test
+docs
 data
 .env
 .env.*
