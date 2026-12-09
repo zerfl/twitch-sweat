@@ -1,7 +1,7 @@
-import { sql } from 'kysely';
+import { sql, type Insertable } from 'kysely';
 import type { Logger } from 'pino';
 import type { Db } from '../../db/database.ts';
-import type { AttemptsTable } from '../../db/schema.ts';
+import type { AttemptsTable, GenerationsTable } from '../../db/schema.ts';
 import type { People } from '../people.ts';
 import type { Ports } from '../ports.ts';
 import type { TwitchUser } from '../twitch.ts';
@@ -9,6 +9,7 @@ import type { Interpretation } from './interpretation.ts';
 import { buildPrompt } from './prompt.ts';
 import { createRateLimiter } from './rate-limiter.ts';
 import { findStyle, randomStyle, type Style } from './styles.ts';
+import { ANONYMOUS, type SubscriptionTrigger } from './subscription.ts';
 
 /** A Bot Admin or the Operator asks for a Sweatling for a name they typed. */
 export interface ManualTrigger {
@@ -22,11 +23,14 @@ export interface ManualTrigger {
 	requester: TwitchUser | null;
 }
 
-/** What asks for a Sweatling. Subscription Triggers join this union. */
-export type Trigger = ManualTrigger;
+/** What asks for a Sweatling. */
+export type Trigger = ManualTrigger | SubscriptionTrigger;
 
-/** What `submit` made of a Trigger. Triggers that are skipped get their own status here. */
-export type Submission = { status: 'accepted'; generationId: number };
+/**
+ * What `submit` made of a Trigger. Triggers that are skipped get their own status here.
+ * `duplicate`: Twitch delivered the notice before; nothing new was recorded.
+ */
+export type Submission = { status: 'accepted'; generationId: number } | { status: 'duplicate' };
 
 /** A Generation that has ended, as told to subscribers. */
 export interface FinishedGeneration {
@@ -74,6 +78,15 @@ interface Job {
 	style: Style;
 	meaning: string | null;
 	theme: string | null;
+}
+
+/** What a Trigger decides about its Generation before it is recorded. */
+interface Subject {
+	subjectName: string;
+	recipient: TwitchUser | null;
+	style: Style;
+	/** Columns only this kind of Trigger fills. */
+	columns: Partial<Insertable<GenerationsTable>>;
 }
 
 type Stage = 'text' | 'image' | 'upload';
@@ -224,29 +237,55 @@ export function createGenerationService({
 		}
 	};
 
+	const manualSubject = async (trigger: ManualTrigger): Promise<Subject> => {
+		const subjectName = trigger.name.replace(/^@/, '');
+		const recipient = await ports.twitchUsers.lookupByLogin(subjectName);
+		if (recipient) await people.remember(recipient);
+		return {
+			subjectName,
+			recipient,
+			style: findStyle(trigger.style) ?? randomStyle(),
+			columns: { requester_user_id: trigger.requester?.id ?? null },
+		};
+	};
+
+	const subscriptionSubject = (trigger: SubscriptionTrigger): Subject => ({
+		subjectName: trigger.recipient?.displayName ?? ANONYMOUS,
+		recipient: trigger.recipient,
+		style: randomStyle(),
+		columns: {
+			twitch_message_id: trigger.messageId,
+			gifter_user_id: trigger.gifter?.id ?? null,
+			community_gift_id: trigger.communityGiftId,
+			sub_tier: trigger.subTier,
+			months: trigger.months,
+		},
+	});
+
 	return {
 		async submit(trigger) {
-			const subjectName = trigger.name.replace(/^@/, '');
-			const recipient = await ports.twitchUsers.lookupByLogin(subjectName);
-			if (recipient) await people.remember(recipient);
-			const style = findStyle(trigger.style) ?? randomStyle();
+			const subject = trigger.kind === 'manual' ? await manualSubject(trigger) : subscriptionSubject(trigger);
+			const { subjectName, recipient, style } = subject;
 			const { meaning, theme } = await interpretation(subjectName, recipient);
 
-			const { id } = await db
+			const row = await db
 				.insertInto('generations')
 				.values({
 					trigger_kind: trigger.kind,
 					source: trigger.source,
 					subject_name: subjectName,
 					recipient_user_id: recipient?.id ?? null,
-					requester_user_id: trigger.requester?.id ?? null,
 					theme,
 					style: style.keyword,
 					status: 'pending',
 					created_at: clock.now(),
+					...subject.columns,
 				})
+				.onConflict((oc) => oc.column('twitch_message_id').doNothing())
 				.returning('id')
-				.executeTakeFirstOrThrow();
+				.executeTakeFirst();
+			if (!row) return { status: 'duplicate' };
+			const { id } = row;
 
 			queue.schedule(() => run({ id, trigger, subjectName, recipient, style, meaning, theme }));
 			return { status: 'accepted', generationId: id };
