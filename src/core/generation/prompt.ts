@@ -23,19 +23,6 @@ export function buildPrompt({ subjectName, meaning, theme, style, retry = false 
 	return { instructions: sections.join('\n\n'), input: input.join('\n') };
 }
 
-/** `prompt` with every occurrence of the Subject Name taken out, for when the text model wrote it into a Retry anyway. */
-export function withoutName(prompt: string, subjectName: string): string {
-	if (!subjectName) return prompt;
-	const name = subjectName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-	// Whole words only, so a short name does not eat into other words.
-	const pattern = new RegExp(`(?<![\\p{L}\\p{N}_'’])["“”]?${name}["“”]?(?![\\p{L}\\p{N}_'’])`, 'giu');
-	return prompt
-		.replace(pattern, '')
-		.replace(/ {2,}/g, ' ')
-		.replace(/ ([,.;:!?])/g, '$1')
-		.trim();
-}
-
 const ROLE = `You write prompts for an image model. Each prompt describes one "Sweatling": a funny, personalised avatar illustration made for a single person and based entirely on their name. You are given the name, and you answer with the finished image prompt and nothing else.`;
 
 const INTERPRETATION = `# Interpreting the name

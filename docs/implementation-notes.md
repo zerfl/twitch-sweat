@@ -142,7 +142,8 @@ Decision (found during research): the WebSocket cursor must not be the Generatio
 - #8: `resume()` takes the Theme from the row and asks `interpretation(subjectName, recipient)` again for the Meaning; keep that signature or adjust the call.
 - #7: resume does not re-check Opt-outs; a Generation accepted before the Opt-out is still made.
 - #10: `generations.submit` rejects with `RecipientLookupError` (exported from `service.ts`, has `subjectName`) when Helix fails; catch it and DM a reply, as `commands/aisweatling.ts` does for chat. Admin commands (`!addadmin`, `!deladmin`) still give no reply on a Helix failure.
-- On a Retry the core strips the Subject Name (whole word, any case, with surrounding double quotes) from the text model's answer before the image call; the stored `attempts.prompt` is the stripped one. A name that is also an ordinary word (e.g. "Blue") is stripped too.
+- A Retry differs only in the text model's instructions. The answer is passed to the image model and stored in `attempts.prompt` exactly as written; nothing strips or rewrites it. (An earlier version stripped the name; that was removed as contrary to the spec.)
+- `resume()` re-checks the Opt-out and marks the Generation failed if the Recipient opted out while it was pending.
 - Upload tries within an Attempt are immediate (no delay between them).
 - In-flight Generations are still not awaited at shutdown; in production they stay pending and are resumed. In a test, `app.restart()` while one is in flight would run it twice.
 - Under heavy machine load (several suites at once) unrelated tests hit the 20 s timeout or the Postgres container health check; rerun before suspecting the code.

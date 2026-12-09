@@ -102,3 +102,29 @@ test('a Generation left pending for too long is marked failed at startup instead
 	expect(stale).toEqual({ status: 'failed', completed_at: app.fakes.clock.now() });
 	expect(app.fakes.textModel.requests).toHaveLength(1);
 });
+
+test('a pending Generation is not made after the restart if its Recipient opted out in the meantime', async () => {
+	const app = await bootApp({ imagesPerMinute: 1 });
+	const gifter = { id: '3001', login: 'big_spender', displayName: 'Big_Spender' };
+	await app.twitch.say(BROADCASTER, '!aisweatling first');
+	await app.twitch.notice({
+		type: 'sub_gift',
+		chatter: gifter,
+		tier: '1000',
+		recipient: viewer,
+		communityGiftId: null,
+		messageId: 'notice-1',
+	});
+	await app.idle();
+	await app.twitch.say(viewer, '!noai');
+
+	await app.restart();
+	await app.idle();
+
+	const generations = await app.db.selectFrom('generations').select(['subject_name', 'status']).orderBy('id').execute();
+	expect(generations).toEqual([
+		{ subject_name: 'first', status: 'succeeded' },
+		{ subject_name: 'Cheese_Wizard', status: 'failed' },
+	]);
+	expect(app.fakes.imageModel.prompts).toHaveLength(1);
+});

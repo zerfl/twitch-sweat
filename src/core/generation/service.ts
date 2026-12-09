@@ -8,7 +8,7 @@ import type { Ports } from '../ports.ts';
 import type { SkippedTriggers } from '../skipped-triggers.ts';
 import type { TwitchUser } from '../twitch.ts';
 import type { Interpretation } from './interpretation.ts';
-import { buildPrompt, withoutName } from './prompt.ts';
+import { buildPrompt } from './prompt.ts';
 import { createRateLimiter } from './rate-limiter.ts';
 import { findStyle, randomStyle, type Style } from './styles.ts';
 import { ANONYMOUS, type SubscriptionTrigger } from './subscription.ts';
@@ -222,7 +222,7 @@ export function createGenerationService({
 				retry,
 			});
 			const text = await timed('text', () => ports.textModel.complete(request));
-			const prompt = retry ? withoutName(text.text, job.subjectName) : text.text;
+			const prompt = text.text;
 			record.prompt = prompt;
 			record.text_model = text.model;
 			record.text_input_tokens = text.usage?.inputTokens ?? null;
@@ -417,6 +417,11 @@ export function createGenerationService({
 					knownUser(row.requester_user_id),
 					knownUser(row.gifter_user_id),
 				]);
+				// They may have opted out while this one was waiting.
+				if (await optOuts.has({ id: recipient?.id ?? null, login: row.subject_name })) {
+					await giveUp(row.id, 'recipient opted out');
+					continue;
+				}
 				const trigger = restoreTrigger(row, { recipient, requester, gifter });
 				if (!trigger) {
 					await giveUp(row.id, `cannot restore a ${row.trigger_kind} trigger`);

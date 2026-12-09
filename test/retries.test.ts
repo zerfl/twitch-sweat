@@ -27,13 +27,10 @@ test('a failed Attempt is followed by a Retry within the same Generation', async
 	]);
 });
 
-test('a Retry still gives the text model the name and Meaning but the name never reaches the image model', async () => {
+test('a Retry gives the text model the name, Meaning and Theme again, with instructions to keep the name out', async () => {
 	const app = await bootApp();
 	await app.twitch.say(BROADCASTER, '!setmeaning Cheese_Wizard a sorcerer of dairy');
-	// A text model that writes the name into its prompt even when told not to.
-	app.fakes.textModel.replyWith(
-		'An oil painting of a blue avatar under a sign reading "Cheese_Wizard", cheese everywhere',
-	);
+	await app.twitch.say(BROADCASTER, '!settheme Halloween');
 	app.fakes.imageModel.failNext(new Error('moderation_blocked: no'));
 
 	await app.twitch.say(BROADCASTER, '!aisweatling Cheese_Wizard oil');
@@ -44,16 +41,26 @@ test('a Retry still gives the text model the name and Meaning but the name never
 	expect(first!.instructions).toContain('The name must be visible in the image as lettering');
 	expect(retry!.input).toContain('Cheese_Wizard');
 	expect(retry!.input).toContain('a sorcerer of dairy');
+	expect(retry!.instructions).toContain('# Theme: Halloween');
+	expect(retry!.instructions).toContain('oil painting');
 	expect(retry!.instructions).not.toContain('The name must be visible in the image as lettering');
 	expect(retry!.instructions).toContain('The name must not appear anywhere in your prompt');
+});
 
-	expect(app.fakes.imageModel.prompts).toHaveLength(2);
-	expect(app.fakes.imageModel.prompts[0]).toContain('Cheese_Wizard');
-	expect(app.fakes.imageModel.prompts[1]!.toLowerCase()).not.toContain('cheese_wizard');
-	expect(app.fakes.imageModel.prompts[1]).toContain('cheese everywhere');
+test("the image model gets the text model's prompt exactly as written, on a Retry too", async () => {
+	const app = await bootApp();
+	app.fakes.textModel.replyWith('An oil painting of a blue avatar named Blue, cheese everywhere');
+	app.fakes.imageModel.failNext(new Error('moderation_blocked: no'));
 
+	await app.twitch.say(BROADCASTER, '!aisweatling Blue oil');
+	await app.idle();
+
+	expect(app.fakes.imageModel.prompts).toEqual([
+		'An oil painting of a blue avatar named Blue, cheese everywhere',
+		'An oil painting of a blue avatar named Blue, cheese everywhere',
+	]);
 	const attempts = await app.db.selectFrom('attempts').select('prompt').orderBy('number').execute();
-	expect(attempts[1]!.prompt).toBe(app.fakes.imageModel.prompts[1]);
+	expect(attempts.map((a) => a.prompt)).toEqual(app.fakes.imageModel.prompts);
 });
 
 test('when every Attempt fails the Generation fails once and the requester gets an apology', async () => {
