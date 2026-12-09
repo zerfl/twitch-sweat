@@ -21,7 +21,7 @@ The person who paid for a gifted subscription; anonymous when Twitch hides who t
 A Gifter whose gifts never trigger a Generation, for themselves or for the people they gift to.
 
 **Bot Admin**:
-A person allowed to run privileged commands; the Broadcaster always counts as one.
+A person allowed to run privileged commands. The Broadcaster is always one and cannot stop being one; any Bot Admin can make someone else a Bot Admin, effective immediately, but only the Broadcaster can take that away.
 _Avoid_: Mod, moderator
 
 **Opt-out**:
@@ -73,4 +73,4 @@ _Avoid_: Template
 The message that tells one place (Twitch chat, a Discord channel, or connected clients) about a finished Generation.
 
 **Mute**:
-The state in which Announcements are withheld from Twitch chat only.
+The state in which Announcements of subscription-triggered Generations are withheld from Twitch chat. Replies to commands, including the outcome of a Manual Generation, are never withheld.
