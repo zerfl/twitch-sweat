@@ -253,7 +253,7 @@ test('a notice delivered twice makes one Generation and one Announcement', async
 });
 
 test('when the Generation fails the chatter is thanked and told no image could be made', async () => {
-	const app = await bootApp();
+	const app = await bootApp({ maxAttempts: 1 });
 	app.fakes.imageModel.failNext();
 
 	await app.twitch.notice({ type: 'pay_it_forward', chatter: viewer });
