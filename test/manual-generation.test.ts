@@ -162,7 +162,7 @@ test('the Generation is recorded as pending before any work starts', async () =>
 });
 
 test('when the image model fails the Generation fails and the requester is told', async () => {
-	const app = await bootApp();
+	const app = await bootApp({ maxAttempts: 1 });
 	app.fakes.imageModel.failNext(new Error('moderation_blocked: no'));
 
 	await app.twitch.say(BROADCASTER, '!aisweatling Bob');

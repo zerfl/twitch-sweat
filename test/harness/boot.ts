@@ -27,7 +27,7 @@ export interface TestApp {
  * Boots the core with fake ports, a fresh Postgres database and the real HTTP adapter.
  * Everything is torn down when the calling test finishes.
  */
-export async function bootApp({ imagesPerMinute = 100 } = {}): Promise<TestApp> {
+export async function bootApp({ imagesPerMinute = 100, maxAttempts = 3 } = {}): Promise<TestApp> {
 	const db = createDatabase(await createEmptyDatabase());
 	const fakes = createFakes();
 	const logger = pino({ level: 'silent' });
@@ -35,7 +35,7 @@ export async function bootApp({ imagesPerMinute = 100 } = {}): Promise<TestApp> 
 	let http: HttpServer | undefined;
 
 	const start = async () => {
-		const core = createCore({ db, ports: fakes, logger, broadcasterId: BROADCASTER.id, imagesPerMinute });
+		const core = createCore({ db, ports: fakes, logger, broadcasterId: BROADCASTER.id, imagesPerMinute, maxAttempts });
 		await core.start();
 		http = await startHttpServer({ core, port: 0, host: '127.0.0.1', logger });
 		app.core = core;

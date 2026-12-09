@@ -63,6 +63,7 @@ try {
 		logger,
 		broadcasterId: config.TWITCH_BROADCASTER_ID,
 		imagesPerMinute: config.OPENAI_IMAGES_PER_MINUTE,
+		maxAttempts: config.MAX_RETRIES,
 	});
 	await core.start();
 	// Driving adapters (Twitch EventSub, Discord) start here, after the core.

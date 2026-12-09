@@ -22,6 +22,8 @@ export interface CoreDeps {
 	broadcasterId: string;
 	/** `OPENAI_IMAGES_PER_MINUTE`. */
 	imagesPerMinute: number;
+	/** `MAX_RETRIES`: Attempts per Generation, the first included. */
+	maxAttempts: number;
 }
 
 export interface Health {
@@ -45,12 +47,12 @@ export interface Core {
 	generations: GenerationService;
 }
 
-export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute }: CoreDeps): Core {
+export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, maxAttempts }: CoreDeps): Core {
 	const chat = createChatOutbox(ports.twitchChat, ports.clock, logger);
 	const people = createPeople(db, ports.clock);
 	const botAdmins = createBotAdmins({ db, clock: ports.clock, twitchUsers: ports.twitchUsers, people, broadcasterId });
 	const permissions = createPermissions({ broadcasterId, botAdmins });
-	const generations = createGenerationService({ db, ports, people, logger, imagesPerMinute });
+	const generations = createGenerationService({ db, ports, people, logger, imagesPerMinute, maxAttempts });
 	generations.subscribe(createTwitchAnnouncer(chat));
 	const runChatCommand = createChatCommands({ permissions, botAdmins, generations });
 	// True for events from another channel in a shared chat session.

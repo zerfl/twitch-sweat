@@ -62,6 +62,8 @@ export interface GenerationDeps {
 	logger: Logger;
 	/** Attempts started per minute, across all Generations. */
 	imagesPerMinute: number;
+	/** `MAX_RETRIES`: the most Attempts one Generation makes, the first included. */
+	maxAttempts: number;
 }
 
 interface Job {
@@ -80,12 +82,15 @@ type AttemptRecord = Omit<AttemptsTable, 'id'>;
 // Serialises delivery sequence assignment across connections.
 const DELIVERY_SEQ_LOCK = 7_364_001;
 
+const UPLOAD_TRIES = 3;
+
 export function createGenerationService({
 	db,
 	ports,
 	people,
 	logger,
 	imagesPerMinute,
+	maxAttempts,
 }: GenerationDeps): GenerationService {
 	const { clock } = ports;
 	const queue = createRateLimiter(clock, imagesPerMinute, 60_000);
@@ -96,6 +101,18 @@ export function createGenerationService({
 		meaning: null as string | null,
 		theme: null as string | null,
 	});
+
+	/** Uploads within one Attempt, so a host hiccup does not throw a good image away. Rejects with the last error. */
+	const upload = async (image: Uint8Array, generationId: number) => {
+		for (let tries = 1; ; tries++) {
+			try {
+				return await ports.imageHost.upload(image, { generationId });
+			} catch (err) {
+				if (tries >= UPLOAD_TRIES) throw err;
+				logger.warn({ err, generationId, tries }, 'upload failed, trying again');
+			}
+		}
+	};
 
 	/** One run of the pipeline: text model, image model, upload. Never rejects; the row says how it went. */
 	const attempt = async (job: Job, number: number): Promise<{ imageId: string } | undefined> => {
@@ -149,7 +166,7 @@ export function createGenerationService({
 			record.image_input_tokens = image.usage?.inputTokens ?? null;
 			record.image_output_tokens = image.usage?.outputTokens ?? null;
 
-			uploaded = await timed('upload', () => ports.imageHost.upload(image.image, { generationId: job.id }));
+			uploaded = await timed('upload', () => upload(image.image, job.id));
 			record.outcome = 'succeeded';
 		} catch (err) {
 			record.failure_stage = stage;
@@ -205,9 +222,10 @@ export function createGenerationService({
 		}
 	};
 
-	const run = async (job: Job) => {
+	/** Makes Attempt `number`; when it fails and Attempts remain, the Retry goes back through the queue. */
+	const run = async (job: Job, number: number) => {
 		try {
-			const uploaded = await attempt(job, 1);
+			const uploaded = await attempt(job, number);
 			if (uploaded) {
 				const deliverySeq = await succeed(job, uploaded.imageId);
 				logger.info({ generationId: job.id, imageId: uploaded.imageId }, 'generation succeeded');
@@ -217,6 +235,8 @@ export function createGenerationService({
 					imageUrl: ports.imageHost.url(uploaded.imageId),
 					deliverySeq,
 				});
+			} else if (number < maxAttempts) {
+				queue.schedule(() => run(job, number + 1));
 			} else {
 				await fail(job);
 				await tell(job, { status: 'failed' });
@@ -251,7 +271,7 @@ export function createGenerationService({
 				.returning('id')
 				.executeTakeFirstOrThrow();
 
-			queue.schedule(() => run({ id, trigger, subjectName, recipient, style, meaning, theme }));
+			queue.schedule(() => run({ id, trigger, subjectName, recipient, style, meaning, theme }, 1));
 			return { status: 'accepted', generationId: id };
 		},
 		subscribe(listener) {
