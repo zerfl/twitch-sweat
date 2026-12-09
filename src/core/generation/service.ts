@@ -5,7 +5,7 @@ import type { AttemptsTable } from '../../db/schema.ts';
 import type { People } from '../people.ts';
 import type { Ports } from '../ports.ts';
 import type { TwitchUser } from '../twitch.ts';
-import { buildPrompt } from './prompt.ts';
+import { buildPrompt, withoutName } from './prompt.ts';
 import { createRateLimiter } from './rate-limiter.ts';
 import { findStyle, randomStyle, type Style } from './styles.ts';
 
@@ -116,6 +116,7 @@ export function createGenerationService({
 
 	/** One run of the pipeline: text model, image model, upload. Never rejects; the row says how it went. */
 	const attempt = async (job: Job, number: number): Promise<{ imageId: string } | undefined> => {
+		const retry = number > 1;
 		const startedAt = clock.now();
 		const record: AttemptRecord = {
 			generation_id: job.id,
@@ -154,14 +155,16 @@ export function createGenerationService({
 				meaning: job.meaning,
 				theme: job.theme,
 				style: job.style,
+				retry,
 			});
 			const text = await timed('text', () => ports.textModel.complete(request));
-			record.prompt = text.text;
+			const prompt = retry ? withoutName(text.text, job.subjectName) : text.text;
+			record.prompt = prompt;
 			record.text_model = text.model;
 			record.text_input_tokens = text.usage?.inputTokens ?? null;
 			record.text_output_tokens = text.usage?.outputTokens ?? null;
 
-			const image = await timed('image', () => ports.imageModel.generate(text.text));
+			const image = await timed('image', () => ports.imageModel.generate(prompt));
 			record.image_model = image.model;
 			record.image_input_tokens = image.usage?.inputTokens ?? null;
 			record.image_output_tokens = image.usage?.outputTokens ?? null;

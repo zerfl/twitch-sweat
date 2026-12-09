@@ -27,6 +27,31 @@ test('a failed Attempt is followed by a Retry within the same Generation', async
 	]);
 });
 
+test('a Retry still gives the text model the name but the name never reaches the image model', async () => {
+	const app = await bootApp();
+	// A text model that writes the name into its prompt even when told not to.
+	app.fakes.textModel.replyWith('An oil painting of a blue avatar under a sign reading "Cheese_Wizard", cheese everywhere');
+	app.fakes.imageModel.failNext(new Error('moderation_blocked: no'));
+
+	await app.twitch.say(BROADCASTER, '!aisweatling Cheese_Wizard oil');
+	await app.idle();
+
+	const [first, retry] = app.fakes.textModel.requests;
+	expect(first!.input).toContain('Cheese_Wizard');
+	expect(first!.instructions).toContain('The name must be visible in the image as lettering');
+	expect(retry!.input).toContain('Cheese_Wizard');
+	expect(retry!.instructions).not.toContain('The name must be visible in the image as lettering');
+	expect(retry!.instructions).toContain('The name must not appear anywhere in your prompt');
+
+	expect(app.fakes.imageModel.prompts).toHaveLength(2);
+	expect(app.fakes.imageModel.prompts[0]).toContain('Cheese_Wizard');
+	expect(app.fakes.imageModel.prompts[1]!.toLowerCase()).not.toContain('cheese_wizard');
+	expect(app.fakes.imageModel.prompts[1]).toContain('cheese everywhere');
+
+	const attempts = await app.db.selectFrom('attempts').select('prompt').orderBy('number').execute();
+	expect(attempts[1]!.prompt).toBe(app.fakes.imageModel.prompts[1]);
+});
+
 test('when every Attempt fails the Generation fails once and the requester gets an apology', async () => {
 	const app = await bootApp({ maxAttempts: 3 });
 	app.fakes.textModel.failNext(new Error('refused'));
