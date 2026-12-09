@@ -1,6 +1,6 @@
 import { sql, type Kysely } from 'kysely';
 
-// One row, created here so settings are only ever updated. Mute joins it as its own column.
+// One row, created here so settings are only ever updated.
 export async function up(db: Kysely<unknown>): Promise<void> {
 	await db.schema
 		.createTable('settings')
