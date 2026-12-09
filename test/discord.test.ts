@@ -199,6 +199,21 @@ test('!generateimage without a name starts nothing and says how to use it', asyn
 	expect(await app.db.selectFrom('generations').selectAll().execute()).toEqual([]);
 });
 
+test('a name that has opted out gets no Sweatling and the Operator is told, while the other names go ahead', async () => {
+	const app = await bootApp();
+	app.fakes.twitchUsers.add(viewer);
+	await app.twitch.say(viewer, '!noai');
+
+	await app.discord.dm(OPERATOR_DISCORD_ID, '!generateimage cheese_wizard bob');
+	await app.idle();
+
+	expect(operatorWasTold(app)).toEqual([
+		'cheese_wizard has opted out of Sweatlings.',
+		"Here's the sweatling for `bob`: https://images.test/img-1.png",
+	]);
+	expect(await app.db.selectFrom('generations').select('subject_name').execute()).toEqual([{ subject_name: 'bob' }]);
+});
+
 test('a name whose Twitch lookup fails is reported and the other names still start', async () => {
 	const app = await bootApp();
 	app.fakes.twitchUsers.failNext();
