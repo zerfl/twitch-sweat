@@ -18,6 +18,28 @@ test('a succeeded Generation is posted to every configured Discord channel', asy
 	]);
 });
 
+test('a subscription-triggered Sweatling is posted to Discord with thanks for subscribing or for gifting', async () => {
+	const app = await bootApp();
+	const subscriber = { id: '2001', login: 'cheese_wizard', displayName: 'Cheese_Wizard' };
+	const gifter = { id: '3001', login: 'big_spender', displayName: 'Big_Spender' };
+
+	await app.twitch.notice({ type: 'sub', chatter: subscriber, tier: '1000', isPrime: false, months: 1 });
+	await app.idle();
+	await app.twitch.notice({
+		type: 'community_sub_gift',
+		chatter: gifter,
+		tier: '1000',
+		communityGiftId: 'gift-1',
+		total: 5,
+	});
+	await app.idle();
+
+	expect(app.fakes.discord.posts.filter((post) => post.channelId === channelA).map((post) => post.text)).toEqual([
+		"Thank you `cheese_wizard` for subscribing. Here's your sweatling: https://images.test/img-1.png",
+		"Thank you `big_spender` for gifting. Here's your sweatling: https://images.test/img-2.png",
+	]);
+});
+
 test('a failed Generation is not posted to Discord', async () => {
 	const app = await bootApp();
 	app.fakes.imageModel.failNext();

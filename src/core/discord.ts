@@ -1,6 +1,7 @@
 import type { Logger } from 'pino';
 import type { BotAdmins } from './bot-admins.ts';
 import type { FinishedGeneration, GenerationListener, GenerationService } from './generation/service.ts';
+import { thankedFor } from './generation/subscription.ts';
 import type { Discord } from './ports.ts';
 
 /** A private message to the bot, as plain data. The Discord adapter builds these; tests build them by hand. */
@@ -34,7 +35,12 @@ function announcement({ trigger, subjectName }: FinishedGeneration, imageUrl: st
 	if (trigger.kind === 'manual' && trigger.source === 'twitch' && trigger.requester) {
 		return `@${trigger.requester.displayName} requested generation for \`${subjectName}\`. Here's the sweatling: ${imageUrl}`;
 	}
-	return `Thank you \`${subjectName}\` for subscribing. Here's your sweatling: ${imageUrl}`;
+	if (trigger.kind === 'manual') {
+		// Operator-issued ones make up for missed subs, so they read like one.
+		return `Thank you \`${subjectName}\` for subscribing. Here's your sweatling: ${imageUrl}`;
+	}
+	const name = trigger.recipient?.login ?? subjectName;
+	return `Thank you \`${name}\` for ${thankedFor(trigger)}. Here's your sweatling: ${imageUrl}`;
 }
 
 export function createDiscordInterface({
