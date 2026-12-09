@@ -11,6 +11,10 @@ import type { Meanings } from '../meanings.ts';
 import type { Settings } from '../settings.ts';
 import { meaningCommands } from './meanings.ts';
 import { themeCommands } from './theme.ts';
+import { banCommands, optOutCommands } from './opt-outs-and-bans.ts';
+import type { People } from '../people.ts';
+import type { PersonList } from '../person-list.ts';
+import type { TwitchUsers } from '../ports.ts';
 
 export interface CommandDeps {
 	permissions: Permissions;
@@ -18,6 +22,11 @@ export interface CommandDeps {
 	generations: GenerationService;
 	settings: Settings;
 	meanings: Meanings;
+	// ticket-7
+	optOuts: PersonList;
+	bannedGifters: PersonList;
+	twitchUsers: TwitchUsers;
+	people: People;
 }
 
 /** Runs the command a chat message invokes, if there is one and the chatter may run it, and returns its reply. */
@@ -26,7 +35,18 @@ export type ChatCommandRunner = (message: ChatMessage) => Promise<string | undef
 export function createChatCommands(deps: CommandDeps): ChatCommandRunner {
 	const { permissions, botAdmins, generations } = deps;
 	// Every chat command. Add new ones here.
-	const commands: Command[] = [myai, ping, say, uguu, quack, ...adminCommands(botAdmins), aisweatling(generations)];
+	const commands: Command[] = [
+		myai,
+		ping,
+		say,
+		uguu,
+		quack,
+		...adminCommands(botAdmins),
+		aisweatling(generations),
+		// ticket-7
+		...optOutCommands(deps.optOuts),
+		...banCommands(deps),
+	];
 	commands.push(...themeCommands(deps.settings), ...meaningCommands(deps.meanings));
 	const byName = new Map(commands.map((command) => [command.name, command]));
 

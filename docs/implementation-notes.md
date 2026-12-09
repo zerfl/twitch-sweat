@@ -11,9 +11,9 @@ Working record of the rewrite on branch `rewrite`. Everything an agent needs to 
 
 ## Progress
 
-Merged into `rewrite`: #2, #3, #4, #6, #9.
-In flight when this was last updated: #5, #7, #8, #10, #11, #12, #13.
-Not started: #14 (needs #6, #12), #15 (needs #7, #8, #9).
+Merged into `rewrite`: #2, #3, #4, #6, #9, #12.
+In flight when this was last updated: #5, #7, #8, #10, #11, #13, #14.
+Not started: #15 (needs #7, #8, #9).
 After all tickets: code review of `rewrite`, fixes, then close the tickets.
 
 ## Notes from tickets
@@ -91,6 +91,10 @@ Decision (found during research): the WebSocket cursor must not be the Generatio
 - #5: to rebuild a subscription `Job` from a row, `trigger_kind` + `twitch_message_id`, `recipient_user_id`, `gifter_user_id`, `community_gift_id`, `sub_tier`, `months` are everything `SubscriptionTrigger` holds; the announcer needs `kind` and `recipient.login`.
 - Stored Gifter: `sub_gift` = the chatter; `community_sub_gift` and `pay_it_forward` = the chatter, who is also the Recipient (null for an anonymous mass gift). The original gifter of `gift_paid_upgrade` / `pay_it_forward` / gifted `resub` is still not mapped by the adapter and not stored. `months` is stored only for `sub` and `resub`; `sub_tier` is null for `gift_paid_upgrade` and `pay_it_forward` (Twitch sends none).
 - Not confirmed against a live `channel.chat.notification` (no live access; issue #6 has no comment about it). The adapter's getters all exist in Twurple 8.2.0's types. Unconfirmed live: what `chatter_user_id/login/name` hold when `chatter_is_anonymous` is true (the adapter drops them); that `sub_gift.community_gift_id` equals `community_sub_gift.id`; that `message_id` is identical on a redelivery and distinct per `sub_gift` of a mass gift; arrival order of the mass-gift notice and its `sub_gift`s (nothing depends on it); that anonymous mass gifts deliver their `sub_gift`s with `chatter_is_anonymous` true; `sub.duration_months` / `resub.cumulative_months` semantics; that `source_broadcaster_user_id` is null outside shared chat.
+- Endpoints (documented in `README.md`): `GET /sweatlings?limit=&before=` (recent; `{ sweatlings, nextCursor }`, newest first by `delivery_seq`, `before` = previous `nextCursor`, limit 1..100, default 50), `GET /sweatlings/:id` (Generation ID), `GET /users/:idOrLogin/sweatlings` (same paging; matches `users.twitch_user_id` or current login, case-insensitive, plus name-only Generations whose `subject_name` equals the value; unknown person = 200 with an empty list). Reads go through `core.sweatlings` (`src/core/sweatling-reader.ts`: `byId`, `recent`, `forPerson`).
+- HTTP routing changed: a route is now a `Route` (`src/adapters/http/route.ts`: `path` with `:param` segments, `handler(core, { params, query })`), kept in lists per area (`sweatling-routes.ts`) and spread into `routes` in `server.ts`. #14: add `stats-routes.ts` the same way. The server answers `OPTIONS` with 204, any method but GET/HEAD with 405, and puts `access-control-allow-origin: *` on every response. #13: the WebSocket upgrade does not pass through this handler; `server.ts` was edited around `handle` and `routes`, expect a small merge conflict there.
+- Import ticket: lists are ordered by `delivery_seq`, so imported Generations must get `delivery_seq` from `generation_delivery_seq` in upload-time order (oldest first, under the advisory lock), with `status = 'succeeded'`, `image_id` and `completed_at` set, or they are invisible to HTTP and WebSocket. `completedAt` in the JSON falls back to `created_at`.
+- `!myai` still links to the website by login; nothing here changes that.
 
 ### From ticket 8 (Meanings and Theme, branch `ticket-8`)
 
@@ -102,3 +106,29 @@ Decision (found during research): the WebSocket cursor must not be the Generatio
 - Generation service: `GenerationDeps.interpretation(subjectName, recipient)` (built in `core.ts` from `createInterpretation` in `src/core/generation/interpretation.ts`) returns `{ meaning, theme }`. It is called once in `submit`; both are on the in-memory `Job` and only `theme` is on the `generations` row. #5: every Attempt must reuse `job.meaning` / `job.theme` (the ticket requires Retries to receive both; no test covers that yet because Retries did not exist on this branch: add one with the Retry tests). On resume after a restart, take `theme` from the row and call `interpretation` (or `meanings.find`) again for the Meaning.
 - For subscription Generations the Subject Name is the Recipient's display name, so the Meaning is found by the Recipient's ID; "Anonymous" would match a name-keyed Meaning `anonymous`.
 - Replies follow the old bot. `!getmeaning` for a name without a Meaning answers `<name> means '<name>' dnkNoted`, as the old bot did (its lookup returned the name itself). Names are echoed as typed, without a leading `@`. The Theme has no length limit beyond Twitch's message length.
+
+### From ticket 10 (Discord announcements and Operator interface, branch `ticket-10`)
+
+- Recipes are in the repo `CLAUDE.md` (Discord, Operator command, Discord wording for a Trigger kind).
+- Core: `src/core/discord.ts` (`createDiscordInterface`) is all Discord behaviour. In: `core.handleDiscordDm({ authorId, text })`. Out: port `ports.discord` with `post(channelId, text)` and `dm(userId, text)`; the core loops over the channels itself, so each channel is one destination. `CoreDeps` gained `discord: { channelIds, operatorId }`.
+- Tests: `await app.discord.dm(OPERATOR_DISCORD_ID, '!cmd …')` (`test/harness/discord.ts`, also `DISCORD_CHANNELS`); sent messages are `app.fakes.discord.posts` (`{ channelId, text }`) and `app.fakes.discord.dms` (`{ userId, text }`); `app.fakes.discord.failNext()` fails one send. `app.fakes.twitchUsers.failNext()` (new) fails one Helix lookup.
+- Every succeeded Generation is posted to every channel, whatever its Trigger and regardless of Mute; failed ones are not posted. A failed send is logged and the other channels still get theirs.
+- #11 (`announcements` table): Discord sends are not recorded yet. The single exit is `postToChannels` in `src/core/discord.ts`; it would need the Generation passed in, since `!announce` uses it too.
+- #7 (Opt-out): `Submission` already has `{ status: 'skipped'; reason: 'opted_out' }`, and `!generateimage` already answers "<name> has opted out of Sweatlings." for it. Return that from `submit` and no Discord change is needed; nothing produces it yet, so it has no test. Add the test with #7.
+- `!generateimage` replies come from the Generation listener (matched on `trigger.source === 'discord'`), not from state kept by the command, so a Generation resumed after a restart (#5) still answers the Operator, provided the rebuilt Trigger keeps `source: 'discord'`.
+- Deviation from the old bot: `!generateimage` no longer takes the Broadcaster's name as its first word (ADR 0001); every word is a name.
+- Operator replies are private messages to `DISCORD_ADMIN_USER_ID`, not Discord "replies" to the command message.
+- New config key `DISCORD_ENABLED` (default true); `validEnv()` sets it to `false`.
+- Adapter `src/adapters/discord.ts` (discord.js 14): logs in in the background, retries a failed login every 30 s, never fails startup; sends reject while not connected (the core logs them). Checked with no network (login fails, process stays up, stop is clean); never run against live Discord, so receiving DMs, `users.send` and channel posts are unverified. A wrong ID in `DISCORD_CHANNELS` is logged as an error once connected.
+- Not done: `connection_events` for Discord (the hooks are the `Shard*` log lines in the adapter) and `command_invocations` for Operator commands; neither table exists yet.
+
+## From ticket 7 (Opt-outs and Banned Gifters, branch `ticket-7`)
+
+- Recipes are in the repo `CLAUDE.md` ("Opt-outs and Banned Gifters", "Skipped Triggers"). Migration `0012_opt_outs_and_bans`.
+- `opt_outs` and `banned_gifters` have the same shape (`PersonListTable`): `id`, `twitch_user_id` (unique, FK to `users`, nullable), `login` (unique, lowercase, nullable), `added_by` (`'twitch_user' | 'import'`), `added_by_user_id`, `added_at`; a check constraint requires exactly one of `twitch_user_id` and `login`. #15 (import): resolved names get an ID row (`people.remember` first), unresolved ones a `login`-only row with `added_by: 'import'`; use `on conflict do nothing` on the respective column to be safe to run twice. A name-only row blocks whoever currently carries that login, and `!yesai` / `!unbangifter` remove it.
+- `createPersonList(db, clock, table)` (`src/core/person-list.ts`): `has({ id, login })`, `add(user, addedBy)`, `remove({ id, login })`. `optOuts` and `bannedGifters` are locals in `createCore`.
+- `Submission` gained `{ status: 'skipped', reason: 'opted_out' }`, returned by `generations.submit` for a Manual Generation whose resolved account (or typed name, for a name-only row) is opted out; no Generation row is written and no listener is told. #10: check the status after `submit` and word the DM yourself; the Twitch wording is `@<caller> <name> does not partake in ai sweatlings.` (`commands/aisweatling.ts`).
+- `decideTrigger(notice, facts)` now takes `TriggerFacts` (`chatterOptedOut`, `chatterBanned`, `recipientOptedOut`), and a skip carries `recipient` and `gifter`. A ban is checked only on `sub_gift` and `community_sub_gift`, as the Trigger rules table says: a Banned Gifter's own `sub`, `resub`, upgrade or `pay_it_forward` still makes a Sweatling.
+- `skipped_triggers`: `trigger_kind`, `source`, `twitch_message_id` (unique; a redelivered skipped notice is recorded once), `subject_name`, `recipient_user_id`, `gifter_user_id`, `requester_user_id`, `reason` (`opted_out | banned_gifter | anonymous_gifter | anonymous_chatter`), `created_at`. For a skipped `sub_gift` the recipient is who was gifted and the gifter is the chatter; for everything else the recipient is the chatter. #12 statistics can count by `reason`.
+- `!noai`/`!yesai` reply `@<displayName> You will no longer receive AI sweatlings` / `... will now receive ...` whether or not anything changed (old behaviour). `!unbangifter` is silent when nothing was banned (old behaviour); `!bangifter` for a name Helix does not know answers `There is no Twitch user named <name>.` and bans nothing.
+- An Opt-out given while a Generation for that person is already pending does not cancel it.

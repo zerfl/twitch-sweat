@@ -9,7 +9,16 @@ export function aisweatling(generations: GenerationService): Command {
 		async run({ caller, args }) {
 			const [name, style] = args.split(/\s+/);
 			if (!name) return undefined;
-			await generations.submit({ kind: 'manual', source: 'twitch', name, style: style ?? null, requester: caller });
+			const submission = await generations.submit({
+				kind: 'manual',
+				source: 'twitch',
+				name,
+				style: style ?? null,
+				requester: caller,
+			});
+			if (submission.status === 'skipped') {
+				return `@${caller.displayName} ${name.replace(/^@/, '')} does not partake in ai sweatlings.`;
+			}
 			return undefined;
 		},
 	};

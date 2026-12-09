@@ -99,6 +99,32 @@ export interface MeaningsTable {
 	set_at: Date;
 }
 
+// ticket-7
+/** Shape shared by `opt_outs` and `banned_gifters`. Exactly one of `twitch_user_id` and `login` is set. */
+export interface PersonListTable {
+	id: GeneratedAlways<number>;
+	twitch_user_id: string | null;
+	/** Lowercase. Only on imported rows whose name no longer resolves to an account. */
+	login: string | null;
+	added_by: 'twitch_user' | 'import';
+	added_by_user_id: string | null;
+	added_at: Date;
+}
+
+export interface SkippedTriggersTable {
+	id: GeneratedAlways<number>;
+	trigger_kind: string;
+	source: 'twitch' | 'discord';
+	twitch_message_id: string | null;
+	/** Who the Sweatling would have been for. */
+	subject_name: string | null;
+	recipient_user_id: string | null;
+	gifter_user_id: string | null;
+	requester_user_id: string | null;
+	reason: 'opted_out' | 'banned_gifter' | 'anonymous_gifter' | 'anonymous_chatter';
+	created_at: Date;
+}
+
 export interface Database {
 	meanings: MeaningsTable;
 	settings: SettingsTable;
@@ -108,4 +134,8 @@ export interface Database {
 	process_runs: ProcessRunsTable;
 	twitch_tokens: TwitchTokensTable;
 	users: UsersTable;
+	// ticket-7
+	opt_outs: PersonListTable;
+	banned_gifters: PersonListTable;
+	skipped_triggers: SkippedTriggersTable;
 }
