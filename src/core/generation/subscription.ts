@@ -1,0 +1,84 @@
+import type { SubTier, TwitchNotice, TwitchUser } from '../twitch.ts';
+
+/** Subscription activity in the Broadcaster's chat asks for a Sweatling. `kind` is Twitch's notice type. */
+export interface SubscriptionTrigger {
+	kind: TwitchNotice['type'];
+	source: 'twitch';
+	/** Twitch's `message_id` of the notice; a second Trigger with the same one is a redelivery. */
+	messageId: string;
+	/** Null only for an anonymous community gift, whose Sweatling is for "Anonymous". */
+	recipient: TwitchUser | null;
+	/** Who paid for the gift this Trigger comes from; the Recipient themselves when they are rewarded for gifting. */
+	gifter: TwitchUser | null;
+	/** Links a `sub_gift` to the `community_sub_gift` it is part of. */
+	communityGiftId: string | null;
+	subTier: SubTier | null;
+	months: number | null;
+}
+
+export const ANONYMOUS = 'Anonymous';
+
+export type SkipReason = 'anonymous_gifter' | 'anonymous_chatter';
+
+export type TriggerDecision =
+	| { outcome: 'generate'; trigger: SubscriptionTrigger }
+	| { outcome: 'skip'; kind: TwitchNotice['type']; reason: SkipReason };
+
+/**
+ * The Trigger rules: whether a notice asks for a Sweatling, for whom, or why not.
+ * Pure; rules that need stored facts (Opt-outs, Banned Gifters) take them as further arguments.
+ */
+export function decideTrigger(notice: TwitchNotice): TriggerDecision {
+	const skip = (reason: SkipReason): TriggerDecision => ({ outcome: 'skip', kind: notice.type, reason });
+	const generate = (
+		details: Pick<SubscriptionTrigger, 'recipient'> & Partial<SubscriptionTrigger>,
+	): TriggerDecision => ({
+		outcome: 'generate',
+		trigger: {
+			kind: notice.type,
+			source: 'twitch',
+			messageId: notice.messageId,
+			gifter: null,
+			communityGiftId: null,
+			subTier: null,
+			months: null,
+			...details,
+		},
+	});
+	const { chatter } = notice;
+
+	switch (notice.type) {
+		case 'sub':
+		case 'resub':
+			if (!chatter) return skip('anonymous_chatter');
+			return generate({ recipient: chatter, subTier: notice.tier, months: notice.months });
+		case 'prime_paid_upgrade':
+			if (!chatter) return skip('anonymous_chatter');
+			return generate({ recipient: chatter, subTier: notice.tier });
+		case 'gift_paid_upgrade':
+			if (!chatter) return skip('anonymous_chatter');
+			return generate({ recipient: chatter });
+		case 'pay_it_forward':
+			if (!chatter) return skip('anonymous_chatter');
+			return generate({ recipient: chatter, gifter: chatter });
+		case 'sub_gift':
+			if (!chatter) return skip('anonymous_gifter');
+			return generate({
+				recipient: notice.recipient,
+				gifter: chatter,
+				communityGiftId: notice.communityGiftId,
+				subTier: notice.tier,
+			});
+		case 'community_sub_gift':
+			return generate({
+				recipient: chatter,
+				gifter: chatter,
+				communityGiftId: notice.communityGiftId,
+				subTier: notice.tier,
+			});
+	}
+}
+
+/** What the thank-you names: gifting when the Recipient is rewarded as Gifter, subscribing otherwise. */
+export const thankedFor = (trigger: SubscriptionTrigger) =>
+	trigger.kind === 'community_sub_gift' || trigger.kind === 'pay_it_forward' ? 'gifting' : 'subscribing';
