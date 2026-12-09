@@ -11,6 +11,7 @@ import { createPeople } from './people.ts';
 import { createPermissions } from './permissions.ts';
 import type { Ports } from './ports.ts';
 import { startProcessRun, type ProcessRun } from './process-runs.ts';
+import { createSweatlingFeed, type SweatlingFeed } from './sweatling-feed.ts';
 import { createTwitchTokenStore, type TwitchTokenStore } from './twitch-tokens.ts';
 import type { ChatMessage, TwitchNotice } from './twitch.ts';
 
@@ -22,6 +23,8 @@ export interface CoreDeps {
 	broadcasterId: string;
 	/** `OPENAI_IMAGES_PER_MINUTE`. */
 	imagesPerMinute: number;
+	/** Most Sweatlings replayed to one reconnecting WebSocket client. Default 100. */
+	replayLimit?: number;
 }
 
 export interface Health {
@@ -43,15 +46,19 @@ export interface Core {
 	twitchTokens: TwitchTokenStore;
 	/** Submit a Trigger; subscribe to Generations that end. */
 	generations: GenerationService;
+	/** Succeeded Generations for connected clients, with replay from a delivery sequence. */
+	sweatlingFeed: SweatlingFeed;
 }
 
-export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute }: CoreDeps): Core {
+export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, replayLimit = 100 }: CoreDeps): Core {
 	const chat = createChatOutbox(ports.twitchChat, ports.clock, logger);
 	const people = createPeople(db, ports.clock);
 	const botAdmins = createBotAdmins({ db, clock: ports.clock, twitchUsers: ports.twitchUsers, people, broadcasterId });
 	const permissions = createPermissions({ broadcasterId, botAdmins });
 	const generations = createGenerationService({ db, ports, people, logger, imagesPerMinute });
 	generations.subscribe(createTwitchAnnouncer(chat));
+	const sweatlingFeed = createSweatlingFeed({ db, imageHost: ports.imageHost, replayLimit });
+	generations.subscribe(({ result }) => (result.status === 'succeeded' ? sweatlingFeed.push() : undefined));
 	const runChatCommand = createChatCommands({ permissions, botAdmins, generations });
 	// True for events from another channel in a shared chat session.
 	const isForeign = (event: { sourceBroadcasterId: string | null }) =>
@@ -61,6 +68,7 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute }
 	return {
 		twitchTokens: createTwitchTokenStore(db, ports.clock),
 		generations,
+		sweatlingFeed,
 		async start() {
 			const applied = await migrateToLatest(db);
 			logger.info({ applied }, 'migrations up to date');
