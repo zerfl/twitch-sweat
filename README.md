@@ -14,6 +14,18 @@ On a swarm: `docker build -t twitch-sweat:latest .`, then `docker stack deploy -
 
 Migrations are applied on every start. Postgres data lives in the `postgres-data` volume.
 
+## Authorize the bot account
+
+The bot reads chat over EventSub and writes through the chat API, which needs a user token for the bot account with `user:read:chat`, `user:write:chat` and `user:bot`. Once per install (and again if the token is ever revoked):
+
+```sh
+docker compose run --rm app node src/scripts/twitch-authorize.ts          # prints the URL to open as the bot account
+docker compose run --rm app node src/scripts/twitch-authorize.ts <code>   # stores the token in the database
+docker compose restart app
+```
+
+Outside Docker: `pnpm twitch:authorize [code]`. From then on the token is refreshed and kept in the `twitch_tokens` table; `TWITCH_ACCESS_TOKEN` and `TWITCH_REFRESH_TOKEN` only seed an empty table.
+
 ## Develop
 
 Needs Node 24, pnpm and Docker.
@@ -24,3 +36,5 @@ pnpm test        # starts its own Postgres through Testcontainers
 pnpm typecheck
 pnpm dev         # runs src/main.ts with .env; DATABASE_URL must point at a reachable Postgres
 ```
+
+`TWITCH_ENABLED=false` runs the app without connecting to Twitch.
