@@ -34,7 +34,10 @@ Needs Node 24, pnpm and Docker.
 pnpm install
 pnpm test        # starts its own Postgres through Testcontainers
 pnpm typecheck
-pnpm dev         # runs src/main.ts with .env; DATABASE_URL must point at a reachable Postgres
+pnpm db:up       # starts the stack's Postgres, reachable from the host on 127.0.0.1:5432
+pnpm dev         # runs src/main.ts with .env
 ```
+
+`DATABASE_URL` in `.env` names the host the app reaches Postgres on: `localhost` when running on the host like this, `postgres` when the app runs inside the stack.
 
 `TWITCH_ENABLED=false` runs the app without connecting to Twitch.
