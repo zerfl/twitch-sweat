@@ -21,8 +21,12 @@ The person who paid for a gifted subscription; anonymous when Twitch hides who t
 A Gifter whose gifts never trigger a Generation, for themselves or for the people they gift to.
 
 **Bot Admin**:
-A person allowed to run privileged commands. The Broadcaster is always one and cannot stop being one; any Bot Admin can make someone else a Bot Admin, effective immediately, but only the Broadcaster can take that away.
+A person allowed to run privileged commands. The Broadcaster is always one and cannot stop being one; any Bot Admin can make someone else a Bot Admin, effective immediately, but only the Broadcaster or the Operator can take that away.
 _Avoid_: Mod, moderator
+
+**Operator**:
+The one person who runs the instance. They reach the bot privately over Discord, where they can post to the Discord channels and add or remove Bot Admins.
+_Avoid_: Discord admin, owner
 
 **Opt-out**:
 A person's standing choice never to be the Recipient of a Sweatling.
