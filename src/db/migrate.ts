@@ -6,6 +6,7 @@ import * as m0003 from './migrations/0003_twitch_tokens.ts';
 import * as m0004BotAdmins from './migrations/0004_bot_admins.ts';
 import * as m0005Generations from './migrations/0005_generations.ts';
 import * as m0012OptOutsAndBans from './migrations/0012_opt_outs_and_bans.ts';
+import * as m0013AnnouncementsAndMute from './migrations/0013_announcements_and_mute.ts';
 
 // Applied in key order. Never edit a migration that has shipped; add a new one.
 const migrations: Record<string, Migration> = {
@@ -15,6 +16,7 @@ const migrations: Record<string, Migration> = {
 	'0004_bot_admins': m0004BotAdmins,
 	'0005_generations': m0005Generations,
 	'0012_opt_outs_and_bans': m0012OptOutsAndBans,
+	'0013_announcements_and_mute': m0013AnnouncementsAndMute,
 };
 
 /** Applies pending migrations and returns their names. */

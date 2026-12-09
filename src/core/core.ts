@@ -3,12 +3,14 @@ import type { Logger } from 'pino';
 import type { Db } from '../db/database.ts';
 import { migrateToLatest } from '../db/migrate.ts';
 import { createTwitchAnnouncer } from './announcer.ts';
+import { createAnnouncements } from './announcements.ts';
 import { createBotAdmins } from './bot-admins.ts';
 import { createChatOutbox } from './chat-outbox.ts';
 import { createChatCommands } from './commands/index.ts';
 import { createDiscordInterface, type DiscordDm } from './discord.ts';
 import { createGenerationService, type GenerationService } from './generation/service.ts';
 import { decideTrigger } from './generation/subscription.ts';
+import { createMute } from './mute.ts';
 import { createPeople } from './people.ts';
 import { createPersonList } from './person-list.ts';
 import { createPermissions } from './permissions.ts';
@@ -70,7 +72,10 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, 
 	const bannedGifters = createPersonList(db, ports.clock, 'banned_gifters');
 	const skippedTriggers = createSkippedTriggers(db, ports.clock);
 	const generations = createGenerationService({ db, ports, people, logger, imagesPerMinute, optOuts, skippedTriggers });
-	generations.subscribe(createTwitchAnnouncer(chat));
+	// ticket-11: Mute and the record of Announcements.
+	const mute = createMute(db, ports.clock);
+	const announcements = createAnnouncements(db, ports.clock);
+	generations.subscribe(createTwitchAnnouncer({ chat, mute, announcements }));
 	const discordInterface = createDiscordInterface({
 		discord: ports.discord,
 		...discord,
@@ -87,6 +92,7 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, 
 		bannedGifters,
 		twitchUsers: ports.twitchUsers,
 		people,
+		mute,
 	});
 	// True for events from another channel in a shared chat session.
 	const isForeign = (event: { sourceBroadcasterId: string | null }) =>
