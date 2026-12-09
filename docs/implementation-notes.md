@@ -11,8 +11,8 @@ Working record of the rewrite on branch `rewrite`. Everything an agent needs to 
 
 ## Progress
 
-Merged into `rewrite`: #2, #3, #4, #6, #7, #8, #9, #11, #12, #13.
-In flight when this was last updated: #5, #10, #14, #15.
+Merged into `rewrite`: #2, #3, #4, #5, #6, #7, #8, #9, #11, #12, #13.
+In flight when this was last updated: #10, #14, #15.
 Not started: nothing.
 After all tickets: code review of `rewrite`, fixes, then close the tickets.
 
