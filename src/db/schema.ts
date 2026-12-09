@@ -80,7 +80,24 @@ export interface AttemptsTable {
 	finished_at: Date;
 }
 
+export interface AnnouncementsTable {
+	id: GeneratedAlways<number>;
+	generation_id: number;
+	destination: 'twitch' | 'discord' | 'websocket';
+	status: 'sent' | 'muted' | 'failed';
+	created_at: Date;
+}
+
+/** Always exactly one row. */
+export interface MuteTable {
+	singleton: Generated<boolean>;
+	muted: Generated<boolean>;
+	updated_at: Date | null;
+}
+
 export interface Database {
+	announcements: AnnouncementsTable;
+	mute: MuteTable;
 	attempts: AttemptsTable;
 	generations: GenerationsTable;
 	bot_admins: BotAdminsTable;
