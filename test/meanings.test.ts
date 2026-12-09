@@ -156,6 +156,22 @@ test('the text model is told the Meaning of the name a Sweatling is made for', a
 	]);
 });
 
+test('a Sweatling made for a subscription gets the Meaning and the Theme too', async () => {
+	const app = await bootApp();
+	app.fakes.twitchUsers.add(alice);
+	await app.twitch.say(BROADCASTER, '!setmeaning alice a girl chasing a white rabbit');
+	await app.twitch.say(BROADCASTER, '!settheme Underwater disco');
+
+	await app.twitch.notice({ type: 'sub', chatter: alice, tier: '1000', isPrime: false, months: 1 });
+	await app.idle();
+
+	const [request] = app.fakes.textModel.requests;
+	expect(request!.input).toBe('Name: Alice\nWhat the name means: a girl chasing a white rabbit');
+	expect(request!.instructions).toContain('# Theme: Underwater disco');
+	const generation = await app.db.selectFrom('generations').select('theme').executeTakeFirstOrThrow();
+	expect(generation.theme).toBe('Underwater disco');
+});
+
 test('Meanings survive a restart', async () => {
 	const app = await bootApp();
 	await app.twitch.say(BROADCASTER, '!setmeaning nobody_here no body');
