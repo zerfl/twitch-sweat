@@ -6,11 +6,13 @@ import { createTwitchAnnouncer } from './announcer.ts';
 import { createBotAdmins } from './bot-admins.ts';
 import { createChatOutbox } from './chat-outbox.ts';
 import { createChatCommands } from './commands/index.ts';
+import { createInterpretation } from './generation/interpretation.ts';
 import { createGenerationService, type GenerationService } from './generation/service.ts';
 import { createPeople } from './people.ts';
 import { createPermissions } from './permissions.ts';
 import type { Ports } from './ports.ts';
 import { startProcessRun, type ProcessRun } from './process-runs.ts';
+import { createSettings } from './settings.ts';
 import { createTwitchTokenStore, type TwitchTokenStore } from './twitch-tokens.ts';
 import type { ChatMessage, TwitchNotice } from './twitch.ts';
 
@@ -50,9 +52,11 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute }
 	const people = createPeople(db, ports.clock);
 	const botAdmins = createBotAdmins({ db, clock: ports.clock, twitchUsers: ports.twitchUsers, people, broadcasterId });
 	const permissions = createPermissions({ broadcasterId, botAdmins });
-	const generations = createGenerationService({ db, ports, people, logger, imagesPerMinute });
+	const settings = createSettings(db, ports.clock);
+	const interpretation = createInterpretation({ settings });
+	const generations = createGenerationService({ db, ports, people, logger, imagesPerMinute, interpretation });
 	generations.subscribe(createTwitchAnnouncer(chat));
-	const runChatCommand = createChatCommands({ permissions, botAdmins, generations });
+	const runChatCommand = createChatCommands({ permissions, botAdmins, generations, settings });
 	// True for events from another channel in a shared chat session.
 	const isForeign = (event: { sourceBroadcasterId: string | null }) =>
 		event.sourceBroadcasterId !== null && event.sourceBroadcasterId !== broadcasterId;

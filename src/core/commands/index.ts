@@ -7,19 +7,24 @@ import { aisweatling } from './aisweatling.ts';
 import type { Command } from './command.ts';
 import { ping, quack, say, uguu } from './fun.ts';
 import { myai } from './myai.ts';
+import type { Settings } from '../settings.ts';
+import { themeCommands } from './theme.ts';
 
 export interface CommandDeps {
 	permissions: Permissions;
 	botAdmins: BotAdmins;
 	generations: GenerationService;
+	settings: Settings;
 }
 
 /** Runs the command a chat message invokes, if there is one and the chatter may run it, and returns its reply. */
 export type ChatCommandRunner = (message: ChatMessage) => Promise<string | undefined>;
 
-export function createChatCommands({ permissions, botAdmins, generations }: CommandDeps): ChatCommandRunner {
+export function createChatCommands(deps: CommandDeps): ChatCommandRunner {
+	const { permissions, botAdmins, generations } = deps;
 	// Every chat command. Add new ones here.
 	const commands: Command[] = [myai, ping, say, uguu, quack, ...adminCommands(botAdmins), aisweatling(generations)];
+	commands.push(...themeCommands(deps.settings));
 	const byName = new Map(commands.map((command) => [command.name, command]));
 
 	return async (message) => {

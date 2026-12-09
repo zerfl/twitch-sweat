@@ -80,7 +80,15 @@ export interface AttemptsTable {
 	finished_at: Date;
 }
 
+/** Always exactly one row. */
+export interface SettingsTable {
+	singleton: Generated<boolean>;
+	theme: string | null;
+	theme_updated_at: Date | null;
+}
+
 export interface Database {
+	settings: SettingsTable;
 	attempts: AttemptsTable;
 	generations: GenerationsTable;
 	bot_admins: BotAdminsTable;
