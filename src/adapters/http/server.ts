@@ -2,6 +2,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import type { Logger } from 'pino';
 import type { Core } from '../../core/core.ts';
+import { findRoute, notFound, type Reply, type Route } from './route.ts';
+import { sweatlingRoutes } from './sweatling-routes.ts';
 
 export interface HttpServerOptions {
 	core: Core;
@@ -15,34 +17,48 @@ export interface HttpServer {
 	close(): Promise<void>;
 }
 
-interface Reply {
-	status: number;
-	body: unknown;
-}
-
-type Handler = (core: Core, url: URL) => Promise<Reply>;
-
-// Add routes here. Keys are `METHOD /path`.
-const routes: Record<string, Handler> = {
-	'GET /health': async (core) => {
-		const health = await core.health();
-		const ok = health.database === 'up';
-		return { status: ok ? 200 : 503, body: { status: ok ? 'ok' : 'unavailable', ...health } };
+// Add routes here, or a list of them from a file of their own.
+const routes: Route[] = [
+	{
+		path: '/health',
+		handler: async (core) => {
+			const health = await core.health();
+			const ok = health.database === 'up';
+			return { status: ok ? 200 : 503, body: { status: ok ? 'ok' : 'unavailable', ...health } };
+		},
 	},
+	...sweatlingRoutes,
+];
+
+// Public and read-only: any website may read it.
+const CORS = {
+	'access-control-allow-origin': '*',
+	'access-control-allow-methods': 'GET, HEAD, OPTIONS',
+	'access-control-allow-headers': '*',
 };
 
 export async function startHttpServer({ core, port, host, logger }: HttpServerOptions): Promise<HttpServer> {
 	const handle = async (req: IncomingMessage, res: ServerResponse) => {
 		const url = new URL(req.url ?? '/', 'http://localhost');
-		const handler = routes[`${req.method} ${url.pathname}`];
+		if (req.method === 'OPTIONS') {
+			res.writeHead(204, { ...CORS, 'access-control-max-age': '86400' });
+			res.end();
+			return;
+		}
+		if (req.method !== 'GET' && req.method !== 'HEAD') {
+			res.writeHead(405, { ...CORS, allow: 'GET, HEAD, OPTIONS', 'content-type': 'application/json' });
+			res.end(JSON.stringify({ error: 'method_not_allowed' }));
+			return;
+		}
+		const found = findRoute(routes, url.pathname);
 		let reply: Reply;
 		try {
-			reply = handler ? await handler(core, url) : { status: 404, body: { error: 'not_found' } };
+			reply = found ? await found.route.handler(core, { params: found.params, query: url.searchParams }) : notFound;
 		} catch (err) {
 			logger.error({ err, path: url.pathname }, 'http request failed');
 			reply = { status: 500, body: { error: 'internal_error' } };
 		}
-		res.writeHead(reply.status, { 'content-type': 'application/json' });
+		res.writeHead(reply.status, { ...CORS, 'content-type': 'application/json' });
 		res.end(JSON.stringify(reply.body));
 	};
 
