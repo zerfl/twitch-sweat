@@ -204,7 +204,10 @@ test('delivery sequence numbers follow the order Generations succeed in', async 
 
 	await app.twitch.say(BROADCASTER, '!aisweatling first');
 	await app.twitch.say(BROADCASTER, '!aisweatling second');
-	await expect.poll(() => app.fakes.imageHost.uploads.length).toBe(1);
+	// Uploaded is not yet succeeded: releasing the first before the second has its number would be a race.
+	await expect
+		.poll(() => app.db.selectFrom('generations').select('subject_name').where('status', '=', 'succeeded').execute())
+		.toEqual([{ subject_name: 'second' }]);
 	slow.release();
 	await app.idle();
 
