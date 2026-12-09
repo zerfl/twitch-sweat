@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import type { Logger } from 'pino';
 import type { Core } from '../../core/core.ts';
+import { attachWebSocket } from './websocket.ts';
 import { findRoute, notFound, type Reply, type Route } from './route.ts';
 import { sweatlingRoutes } from './sweatling-routes.ts';
 
@@ -10,6 +11,8 @@ export interface HttpServerOptions {
 	port: number;
 	host?: string;
 	logger: Logger;
+	/** See `WebSocketOptions`. */
+	wsPingIntervalMs?: number;
 }
 
 export interface HttpServer {
@@ -37,7 +40,13 @@ const CORS = {
 	'access-control-allow-headers': '*',
 };
 
-export async function startHttpServer({ core, port, host, logger }: HttpServerOptions): Promise<HttpServer> {
+export async function startHttpServer({
+	core,
+	port,
+	host,
+	logger,
+	wsPingIntervalMs = 30_000,
+}: HttpServerOptions): Promise<HttpServer> {
 	const handle = async (req: IncomingMessage, res: ServerResponse) => {
 		const url = new URL(req.url ?? '/', 'http://localhost');
 		if (req.method === 'OPTIONS') {
@@ -63,6 +72,7 @@ export async function startHttpServer({ core, port, host, logger }: HttpServerOp
 	};
 
 	const server = createServer((req, res) => void handle(req, res));
+	const webSocket = attachWebSocket(server, { feed: core.sweatlingFeed, logger, pingIntervalMs: wsPingIntervalMs });
 	await new Promise<void>((resolve, reject) => {
 		server.once('error', reject);
 		server.listen(port, host, resolve);
@@ -75,6 +85,7 @@ export async function startHttpServer({ core, port, host, logger }: HttpServerOp
 		close: () =>
 			new Promise<void>((resolve, reject) => {
 				server.close((err) => (err ? reject(err) : resolve()));
+				webSocket.close();
 				server.closeAllConnections();
 			}),
 	};
