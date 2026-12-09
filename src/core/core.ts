@@ -9,10 +9,12 @@ import { createChatCommands } from './commands/index.ts';
 import { createGenerationService, type GenerationService } from './generation/service.ts';
 import { decideTrigger } from './generation/subscription.ts';
 import { createPeople } from './people.ts';
+import { createPersonList } from './person-list.ts';
 import { createPermissions } from './permissions.ts';
 import type { Ports } from './ports.ts';
 import { createSweatlingReader, type SweatlingReader } from './sweatling-reader.ts';
 import { startProcessRun, type ProcessRun } from './process-runs.ts';
+import { createSkippedTriggers } from './skipped-triggers.ts';
 import { createTwitchTokenStore, type TwitchTokenStore } from './twitch-tokens.ts';
 import type { ChatMessage, TwitchNotice } from './twitch.ts';
 
@@ -56,9 +58,30 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, 
 	const people = createPeople(db, ports.clock);
 	const botAdmins = createBotAdmins({ db, clock: ports.clock, twitchUsers: ports.twitchUsers, people, broadcasterId });
 	const permissions = createPermissions({ broadcasterId, botAdmins });
-	const generations = createGenerationService({ db, ports, people, logger, imagesPerMinute, maxAttempts });
+	// ticket-7
+	const optOuts = createPersonList(db, ports.clock, 'opt_outs');
+	const bannedGifters = createPersonList(db, ports.clock, 'banned_gifters');
+	const skippedTriggers = createSkippedTriggers(db, ports.clock);
+	const generations = createGenerationService({
+		db,
+		ports,
+		people,
+		logger,
+		imagesPerMinute,
+		maxAttempts,
+		optOuts,
+		skippedTriggers,
+	});
 	generations.subscribe(createTwitchAnnouncer(chat));
-	const runChatCommand = createChatCommands({ permissions, botAdmins, generations });
+	const runChatCommand = createChatCommands({
+		permissions,
+		botAdmins,
+		generations,
+		optOuts,
+		bannedGifters,
+		twitchUsers: ports.twitchUsers,
+		people,
+	});
 	// True for events from another channel in a shared chat session.
 	const isForeign = (event: { sourceBroadcasterId: string | null }) =>
 		event.sourceBroadcasterId !== null && event.sourceBroadcasterId !== broadcasterId;
@@ -100,9 +123,23 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, 
 			await people.remember(...seen);
 
 			// ticket-6: subscription notices become Triggers.
-			const decision = decideTrigger(notice);
+			const { chatter } = notice;
+			const decision = decideTrigger(notice, {
+				chatterOptedOut: chatter !== null && (await optOuts.has(chatter)),
+				chatterBanned: chatter !== null && (await bannedGifters.has(chatter)),
+				recipientOptedOut: notice.type === 'sub_gift' && (await optOuts.has(notice.recipient)),
+			});
 			if (decision.outcome === 'skip') {
 				logger.info({ kind: decision.kind, reason: decision.reason }, 'trigger skipped');
+				await skippedTriggers.record({
+					trigger_kind: decision.kind,
+					source: 'twitch',
+					twitch_message_id: notice.messageId,
+					subject_name: decision.recipient?.displayName ?? null,
+					recipient_user_id: decision.recipient?.id ?? null,
+					gifter_user_id: decision.gifter?.id ?? null,
+					reason: decision.reason,
+				});
 				return;
 			}
 			await generations.submit(decision.trigger);

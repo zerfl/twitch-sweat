@@ -3,7 +3,9 @@ import type { Logger } from 'pino';
 import type { Db } from '../../db/database.ts';
 import type { AttemptsTable, GenerationsTable } from '../../db/schema.ts';
 import type { People } from '../people.ts';
+import type { PersonList } from '../person-list.ts';
 import type { Ports } from '../ports.ts';
+import type { SkippedTriggers } from '../skipped-triggers.ts';
 import type { TwitchUser } from '../twitch.ts';
 import { buildPrompt, withoutName } from './prompt.ts';
 import { createRateLimiter } from './rate-limiter.ts';
@@ -28,8 +30,10 @@ export type Trigger = ManualTrigger | SubscriptionTrigger;
 /**
  * What `submit` made of a Trigger. Triggers that are skipped get their own status here.
  * `duplicate`: Twitch delivered the notice before; nothing new was recorded.
+ * `skipped`: no Generation was made, and why; whoever asked should be told.
  */
-export type Submission = { status: 'accepted'; generationId: number } | { status: 'duplicate' };
+export type Submission =
+	{ status: 'accepted'; generationId: number } | { status: 'duplicate' } | { status: 'skipped'; reason: 'opted_out' };
 
 /** `submit` rejects with this when Twitch could not be asked whose name it is. Nothing was recorded; the caller owes the requester a reply. */
 export class RecipientLookupError extends Error {
@@ -83,6 +87,8 @@ export interface GenerationDeps {
 	imagesPerMinute: number;
 	/** `MAX_RETRIES`: the most Attempts one Generation makes, the first included. */
 	maxAttempts: number;
+	optOuts: PersonList;
+	skippedTriggers: SkippedTriggers;
 }
 
 interface Job {
@@ -150,6 +156,8 @@ export function createGenerationService({
 	logger,
 	imagesPerMinute,
 	maxAttempts,
+	optOuts,
+	skippedTriggers,
 }: GenerationDeps): GenerationService {
 	const { clock } = ports;
 	const queue = createRateLimiter(clock, imagesPerMinute, 60_000);
@@ -346,6 +354,19 @@ export function createGenerationService({
 		async submit(trigger) {
 			const subject = trigger.kind === 'manual' ? await manualSubject(trigger) : subscriptionSubject(trigger);
 			const { subjectName, recipient, style } = subject;
+
+			// Subscription Triggers were checked by `decideTrigger` before they got here.
+			if (trigger.kind === 'manual' && (await optOuts.has({ id: recipient?.id ?? null, login: subjectName }))) {
+				await skippedTriggers.record({
+					trigger_kind: trigger.kind,
+					source: trigger.source,
+					subject_name: subjectName,
+					recipient_user_id: recipient?.id ?? null,
+					requester_user_id: trigger.requester?.id ?? null,
+					reason: 'opted_out',
+				});
+				return { status: 'skipped', reason: 'opted_out' };
+			}
 			const { meaning, theme } = await interpretation(subjectName, recipient);
 
 			const row = await db
