@@ -17,6 +17,7 @@ import type { PersonList } from '../person-list.ts';
 import type { TwitchUsers } from '../ports.ts';
 import type { Mute } from '../mute.ts';
 import { muteCommands } from './mute.ts';
+import type { CommandInvocations } from '../command-invocations.ts';
 
 export interface CommandDeps {
 	permissions: Permissions;
@@ -30,6 +31,7 @@ export interface CommandDeps {
 	twitchUsers: TwitchUsers;
 	people: People;
 	mute: Mute;
+	commandInvocations: CommandInvocations;
 }
 
 /** Runs the command a chat message invokes, if there is one and the chatter may run it, and returns its reply. */
@@ -58,7 +60,14 @@ export function createChatCommands(deps: CommandDeps): ChatCommandRunner {
 		const match = /^!(\S+)\s*(.*)$/s.exec(message.text.trim());
 		const command = match && byName.get(match[1]!.toLowerCase());
 		if (!command) return undefined;
-		if (!(await permissions.allows(command.permission, message.chatter))) return undefined;
+		const permitted = await permissions.allows(command.permission, message.chatter);
+		await deps.commandInvocations.record({
+			command: command.name,
+			source: 'twitch',
+			callerUserId: message.chatter.id,
+			permitted,
+		});
+		if (!permitted) return undefined;
 		return command.run({ caller: message.chatter, args: match[2]! });
 	};
 }

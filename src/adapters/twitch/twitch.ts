@@ -78,8 +78,14 @@ export function createTwitchAdapter({
 			const bot = await authProvider.addUserForToken(await core.twitchTokens.load(seed));
 			botUserId = bot;
 
-			listener.onUserSocketReady(() => logger.info('twitch eventsub connected'));
-			listener.onUserSocketDisconnect((_userId, err) => logger.warn({ err }, 'twitch eventsub disconnected'));
+			listener.onUserSocketReady(() => {
+				logger.info('twitch eventsub connected');
+				void core.recordConnection({ service: 'twitch', event: 'connected' });
+			});
+			listener.onUserSocketDisconnect((_userId, err) => {
+				logger.warn({ err }, 'twitch eventsub disconnected');
+				void core.recordConnection({ service: 'twitch', event: 'disconnected', reason: err?.message });
+			});
 			listener.onSubscriptionCreateFailure((subscription, err) =>
 				logger.error({ err, subscription: subscription.id }, 'twitch eventsub subscription failed'),
 			);

@@ -140,6 +140,26 @@ export interface MuteTable {
 	updated_at: Date | null;
 }
 
+// ticket-14
+export interface CommandInvocationsTable {
+	id: GeneratedAlways<number>;
+	/** Lowercase, without the `!`. */
+	command: string;
+	source: 'twitch' | 'discord';
+	/** Null for the Operator. */
+	caller_user_id: string | null;
+	permitted: boolean;
+	created_at: Date;
+}
+
+export interface ConnectionEventsTable {
+	id: GeneratedAlways<number>;
+	service: 'twitch' | 'discord';
+	event: 'connected' | 'disconnected';
+	reason: string | null;
+	created_at: Date;
+}
+
 export interface Database {
 	meanings: MeaningsTable;
 	settings: SettingsTable;
@@ -155,4 +175,7 @@ export interface Database {
 	opt_outs: PersonListTable;
 	banned_gifters: PersonListTable;
 	skipped_triggers: SkippedTriggersTable;
+	// ticket-14
+	command_invocations: CommandInvocationsTable;
+	connection_events: ConnectionEventsTable;
 }

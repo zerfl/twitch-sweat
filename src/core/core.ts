@@ -23,6 +23,8 @@ import { createMeanings } from './meanings.ts';
 import { createSkippedTriggers } from './skipped-triggers.ts';
 import { createTwitchTokenStore, type TwitchTokenStore } from './twitch-tokens.ts';
 import type { ChatMessage, TwitchNotice } from './twitch.ts';
+import { createCommandInvocations } from './command-invocations.ts';
+import { createConnectionEvents, type RecordConnection } from './connection-events.ts';
 
 export interface CoreDeps {
 	db: Db;
@@ -59,6 +61,9 @@ export interface Core {
 	sweatlingFeed: SweatlingFeed;
 	/** Finished Sweatlings, as clients read them. */
 	sweatlings: SweatlingReader;
+	// ticket-14
+	/** The Twitch or Discord connection went up or down. Usable once started. */
+	recordConnection: RecordConnection;
 }
 
 export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, replayLimit = 100 }: CoreDeps): Core {
@@ -89,6 +94,8 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, 
 	generations.subscribe(createTwitchAnnouncer({ chat, mute, announcements }));
 	const sweatlingFeed = createSweatlingFeed({ db, imageHost: ports.imageHost, replayLimit });
 	generations.subscribe(({ result }) => (result.status === 'succeeded' ? sweatlingFeed.push() : undefined));
+	// ticket-14
+	const commandInvocations = createCommandInvocations(db, ports.clock, logger);
 	const runChatCommand = createChatCommands({
 		permissions,
 		botAdmins,
@@ -100,6 +107,7 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, 
 		settings,
 		meanings,
 		mute,
+		commandInvocations,
 	});
 	// True for events from another channel in a shared chat session.
 	const isForeign = (event: { sourceBroadcasterId: string | null }) =>
@@ -111,6 +119,7 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, 
 		generations,
 		sweatlingFeed,
 		sweatlings: createSweatlingReader(db, ports.imageHost),
+		recordConnection: createConnectionEvents(db, ports.clock, logger),
 		async start() {
 			const applied = await migrateToLatest(db);
 			logger.info({ applied }, 'migrations up to date');
