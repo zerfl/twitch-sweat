@@ -16,6 +16,19 @@ if (!clientId || !clientSecret) {
 	process.exit(1);
 }
 
+const databaseUrl = process.env.DATABASE_URL;
+const db = databaseUrl ? createDatabase(databaseUrl) : undefined;
+if (db) {
+	// A code can be exchanged only once, so prove the database works before spending it.
+	try {
+		await migrateToLatest(db);
+	} catch (error) {
+		console.error(`The database at DATABASE_URL is not usable: ${error instanceof Error ? error.message : error}`);
+		console.error('If it is not running, start it (`pnpm db:up` for local development), then run this again.');
+		process.exit(1);
+	}
+}
+
 if (!code) {
 	const url = new URL('https://id.twitch.tv/oauth2/authorize');
 	url.search = new URLSearchParams({
@@ -37,6 +50,7 @@ if (!code) {
 			'   and, within ten minutes, run this script again with the code as its argument.',
 		].join('\n'),
 	);
+	await db?.destroy();
 	process.exit(0);
 }
 
@@ -44,19 +58,24 @@ const token = await exchangeCode(clientId, clientSecret, code, redirectUri);
 const info = await getTokenInfo(token.accessToken, clientId);
 console.log(`Authorized as ${info.userName} (${info.userId}) with scopes: ${info.scopes.join(' ')}`);
 
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) {
-	console.log('DATABASE_URL is not set, so nothing was stored. Put these in the environment of a fresh install:');
+function printTokens(reason: string): void {
+	console.log(`${reason} Put these in the environment of a fresh install:`);
 	console.log(`TWITCH_ACCESS_TOKEN=${token.accessToken}`);
 	console.log(`TWITCH_REFRESH_TOKEN=${token.refreshToken}`);
+}
+
+if (!db) {
+	printTokens('DATABASE_URL is not set, so nothing was stored.');
 	process.exit(0);
 }
 
-const db = createDatabase(databaseUrl);
 try {
-	await migrateToLatest(db);
 	await createTwitchTokenStore(db, systemClock).save(token);
 	console.log('Stored in the database. Restart the bot to use the new token.');
+} catch (error) {
+	console.error(`Storing the token failed: ${error instanceof Error ? error.message : error}`);
+	printTokens('The token was not stored.');
+	process.exitCode = 1;
 } finally {
 	await db.destroy();
 }
