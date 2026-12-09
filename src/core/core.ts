@@ -7,9 +7,11 @@ import { createBotAdmins } from './bot-admins.ts';
 import { createChatOutbox } from './chat-outbox.ts';
 import { createChatCommands } from './commands/index.ts';
 import { createGenerationService, type GenerationService } from './generation/service.ts';
+import { decideTrigger } from './generation/subscription.ts';
 import { createPeople } from './people.ts';
 import { createPermissions } from './permissions.ts';
 import type { Ports } from './ports.ts';
+import { createSweatlingReader, type SweatlingReader } from './sweatling-reader.ts';
 import { startProcessRun, type ProcessRun } from './process-runs.ts';
 import { createSweatlingFeed, type SweatlingFeed } from './sweatling-feed.ts';
 import { createTwitchTokenStore, type TwitchTokenStore } from './twitch-tokens.ts';
@@ -48,6 +50,8 @@ export interface Core {
 	generations: GenerationService;
 	/** Succeeded Generations for connected clients, with replay from a delivery sequence. */
 	sweatlingFeed: SweatlingFeed;
+	/** Finished Sweatlings, as clients read them. */
+	sweatlings: SweatlingReader;
 }
 
 export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, replayLimit = 100 }: CoreDeps): Core {
@@ -69,6 +73,7 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, 
 		twitchTokens: createTwitchTokenStore(db, ports.clock),
 		generations,
 		sweatlingFeed,
+		sweatlings: createSweatlingReader(db, ports.imageHost),
 		async start() {
 			const applied = await migrateToLatest(db);
 			logger.info({ applied }, 'migrations up to date');
@@ -98,6 +103,14 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, 
 			const seen = notice.chatter ? [notice.chatter] : [];
 			if (notice.type === 'sub_gift') seen.push(notice.recipient);
 			await people.remember(...seen);
+
+			// ticket-6: subscription notices become Triggers.
+			const decision = decideTrigger(notice);
+			if (decision.outcome === 'skip') {
+				logger.info({ kind: decision.kind, reason: decision.reason }, 'trigger skipped');
+				return;
+			}
+			await generations.submit(decision.trigger);
 		},
 	};
 }

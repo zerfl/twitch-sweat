@@ -1,27 +1,10 @@
 import type { Db } from '../db/database.ts';
 import type { ImageHost } from './ports.ts';
-
-/** A Sweatling as told to connected clients. */
-export interface FeedSweatling {
-	/** Generation ID. */
-	id: number;
-	subjectName: string;
-	/** Null when the Subject Name is not a Twitch account. */
-	recipient: { id: string; login: string; displayName: string } | null;
-	imageUrl: string;
-	/** Style keyword; null for imported Sweatlings. */
-	style: string | null;
-	theme: string | null;
-	/** Trigger kind. */
-	trigger: string;
-	source: 'twitch' | 'discord' | 'import';
-	/** ISO 8601. */
-	createdAt: string;
-}
+import { sweatlingRows, toSweatling, type Sweatling } from './sweatling.ts';
 
 export type FeedMessage =
 	/** `seq` is the delivery sequence: the cursor to reconnect with. */
-	| { type: 'sweatling'; seq: number; sweatling: FeedSweatling }
+	| { type: 'sweatling'; seq: number; sweatling: Sweatling }
 	/** More than `replayLimit` Sweatlings were missed; none are replayed. */
 	| { type: 'too_far_behind'; replayLimit: number }
 	/** Catching up is over: every Sweatling after `seq` will arrive on this connection. */
@@ -65,45 +48,13 @@ export function createSweatlingFeed({ db, imageHost, replayLimit }: SweatlingFee
 	// Both read the database rather than trust the order successes are reported in: delivery sequence order is
 	// only guaranteed among committed rows.
 	const succeededAfter = async (seq: number, limit?: number) => {
-		let query = db
-			.selectFrom('generations as g')
-			.leftJoin('users as u', 'u.twitch_user_id', 'g.recipient_user_id')
-			.select([
-				'g.id',
-				'g.delivery_seq',
-				'g.subject_name',
-				'g.image_id',
-				'g.style',
-				'g.theme',
-				'g.trigger_kind',
-				'g.source',
-				'g.created_at',
-				'u.twitch_user_id',
-				'u.login',
-				'u.display_name',
-			])
-			.where('g.delivery_seq', '>', seq)
-			.orderBy('g.delivery_seq');
+		let query = sweatlingRows(db).where('g.delivery_seq', '>', seq).orderBy('g.delivery_seq');
 		if (limit !== undefined) query = query.limit(limit);
 		const rows = await query.execute();
-		return rows.map((row) => ({
-			type: 'sweatling' as const,
-			seq: row.delivery_seq!,
-			sweatling: {
-				id: row.id,
-				subjectName: row.subject_name,
-				recipient:
-					row.twitch_user_id === null
-						? null
-						: { id: row.twitch_user_id, login: row.login!, displayName: row.display_name! },
-				imageUrl: imageHost.url(row.image_id!),
-				style: row.style,
-				theme: row.theme,
-				trigger: row.trigger_kind,
-				source: row.source,
-				createdAt: row.created_at.toISOString(),
-			},
-		}));
+		return rows.map((row) => {
+			const sweatling = toSweatling(row, imageHost);
+			return { type: 'sweatling' as const, seq: sweatling.deliverySeq, sweatling };
+		});
 	};
 
 	const latestSeq = async () => {
