@@ -39,6 +39,7 @@ try {
 		twitchChat: twitch?.chat ?? {
 			send: async (text) => logger.info({ text }, 'chat message not sent: Twitch is disabled'),
 		},
+		twitchUsers: twitch?.users ?? { lookupByLogin: async () => null },
 	};
 
 	const core = createCore({ db, ports, logger, broadcasterId: config.TWITCH_BROADCASTER_ID });

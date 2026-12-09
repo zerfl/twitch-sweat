@@ -6,6 +6,9 @@ export interface TwitchUser {
 	displayName: string;
 }
 
+/** Helix fails a whole request over one malformed login, so check before asking. */
+export const isTwitchLogin = (login: string) => /^[a-z0-9_]{1,25}$/i.test(login);
+
 interface Envelope {
 	/** Twitch's `message_id`, unique per message and per notice. */
 	messageId: string;

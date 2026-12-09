@@ -1,6 +1,6 @@
 import type { Core } from '../../src/core/core.ts';
-import type { TwitchChat } from '../../src/core/ports.ts';
-import type { TwitchNotice, TwitchUser } from '../../src/core/twitch.ts';
+import type { TwitchChat, TwitchUsers } from '../../src/core/ports.ts';
+import { isTwitchLogin, type TwitchNotice, type TwitchUser } from '../../src/core/twitch.ts';
 
 export const BROADCASTER: TwitchUser = { id: '1000', login: 'thebroadcaster', displayName: 'TheBroadcaster' };
 
@@ -23,6 +23,29 @@ export function createFakeTwitchChat(): FakeTwitchChat {
 		},
 	};
 	return chat;
+}
+
+export interface FakeTwitchUsers extends TwitchUsers {
+	/** Accounts that exist on Twitch. Change a login here to rename someone. */
+	known: TwitchUser[];
+	add(...users: TwitchUser[]): void;
+	/** Logins that reached Helix, oldest first. */
+	lookups: string[];
+}
+
+export function createFakeTwitchUsers(): FakeTwitchUsers {
+	const users: FakeTwitchUsers = {
+		known: [],
+		lookups: [],
+		add: (...added) => void users.known.push(...added),
+		async lookupByLogin(login) {
+			if (!isTwitchLogin(login)) return null;
+			users.lookups.push(login);
+			const found = users.known.find((user) => user.login === login.toLowerCase());
+			return found ? { ...found } : null;
+		},
+	};
+	return users;
 }
 
 let nextMessageId = 1;

@@ -3,9 +3,9 @@ import { RefreshingAuthProvider } from '@twurple/auth';
 import { EventSubWsListener } from '@twurple/eventsub-ws';
 import type { Logger } from 'pino';
 import type { Core } from '../../core/core.ts';
-import type { TwitchChat } from '../../core/ports.ts';
+import type { TwitchChat, TwitchUsers } from '../../core/ports.ts';
 import type { TwitchTokenSeed } from '../../core/twitch-tokens.ts';
-import type { ChatMessage, TwitchNotice } from '../../core/twitch.ts';
+import { isTwitchLogin, type ChatMessage, type TwitchNotice } from '../../core/twitch.ts';
 
 export const TWITCH_SCOPES = ['user:read:chat', 'user:write:chat', 'user:bot'];
 
@@ -26,6 +26,8 @@ export interface TwitchAdapterOptions {
 export interface TwitchAdapter {
 	/** The chat sender port. Sends are rejected until `start` has finished. */
 	chat: TwitchChat;
+	/** The user lookup port. Uses the app token, so it works before `start`. */
+	users: TwitchUsers;
 	/** Authenticates as the bot and begins delivering chat messages and notices to `core`. */
 	start(core: Core): Promise<void>;
 	stop(): void;
@@ -52,6 +54,14 @@ export function createTwitchAdapter({
 				// Twitch rejects longer messages outright.
 				const trimmed = [...text].slice(0, MAX_MESSAGE_LENGTH).join('');
 				await api.asUser(bot, (ctx) => ctx.chat.sendChatMessage(broadcasterId, trimmed));
+			},
+		},
+
+		users: {
+			async lookupByLogin(login) {
+				if (!isTwitchLogin(login)) return null;
+				const user = await api.users.getUserByName(login.toLowerCase());
+				return user && { id: user.id, login: user.name, displayName: user.displayName };
 			},
 		},
 

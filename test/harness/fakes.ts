@@ -1,5 +1,5 @@
 import type { Clock, Ports } from '../../src/core/ports.ts';
-import { createFakeTwitchChat, type FakeTwitchChat } from './twitch.ts';
+import { createFakeTwitchChat, createFakeTwitchUsers, type FakeTwitchChat, type FakeTwitchUsers } from './twitch.ts';
 
 export interface FakeClock extends Clock {
 	set(now: Date): void;
@@ -49,8 +49,9 @@ export function createFakeClock(start = new Date('2026-01-01T00:00:00.000Z')): F
 export interface Fakes extends Ports {
 	clock: FakeClock;
 	twitchChat: FakeTwitchChat;
+	twitchUsers: FakeTwitchUsers;
 }
 
 export function createFakes(): Fakes {
-	return { clock: createFakeClock(), twitchChat: createFakeTwitchChat() };
+	return { clock: createFakeClock(), twitchChat: createFakeTwitchChat(), twitchUsers: createFakeTwitchUsers() };
 }

@@ -14,7 +14,13 @@ export interface TwitchChat {
 	send(text: string): Promise<void>;
 }
 
+export interface TwitchUsers {
+	/** The account currently holding `login`. Null when there is none or the login is malformed. */
+	lookupByLogin(login: string): Promise<{ id: string; login: string; displayName: string } | null>;
+}
+
 export interface Ports {
 	clock: Clock;
 	twitchChat: TwitchChat;
+	twitchUsers: TwitchUsers;
 }
