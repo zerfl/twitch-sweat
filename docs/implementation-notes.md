@@ -11,9 +11,9 @@ Working record of the rewrite on branch `rewrite`. Everything an agent needs to 
 
 ## Progress
 
-Merged into `rewrite`: #2, #3, #4, #6, #9, #12.
-In flight when this was last updated: #5, #7, #8, #10, #11, #13, #14.
-Not started: #15 (needs #7, #8, #9).
+Merged into `rewrite`: #2, #3, #4, #6, #7, #9, #12.
+In flight when this was last updated: #5, #8, #10, #11, #13.
+Not started: #14 (ready, held back for machine load), #15 (needs #8).
 After all tickets: code review of `rewrite`, fixes, then close the tickets.
 
 ## Notes from tickets
@@ -122,7 +122,43 @@ Decision (found during research): the WebSocket cursor must not be the Generatio
 - Adapter `src/adapters/discord.ts` (discord.js 14): logs in in the background, retries a failed login every 30 s, never fails startup; sends reject while not connected (the core logs them). Checked with no network (login fails, process stays up, stop is clean); never run against live Discord, so receiving DMs, `users.send` and channel posts are unverified. A wrong ID in `DISCORD_CHANNELS` is logged as an error once connected.
 - Not done: `connection_events` for Discord (the hooks are the `Shard*` log lines in the adapter) and `command_invocations` for Operator commands; neither table exists yet.
 
-## From ticket 11 (Mute and the record of Announcements, branch `ticket-11`)
+## From ticket 7 (Opt-outs and Banned Gifters, branch `ticket-7`)
+
+- Recipes are in the repo `CLAUDE.md` ("Opt-outs and Banned Gifters", "Skipped Triggers"). Migration `0012_opt_outs_and_bans`.
+- `opt_outs` and `banned_gifters` have the same shape (`PersonListTable`): `id`, `twitch_user_id` (unique, FK to `users`, nullable), `login` (unique, lowercase, nullable), `added_by` (`'twitch_user' | 'import'`), `added_by_user_id`, `added_at`; a check constraint requires exactly one of `twitch_user_id` and `login`. #15 (import): resolved names get an ID row (`people.remember` first), unresolved ones a `login`-only row with `added_by: 'import'`; use `on conflict do nothing` on the respective column to be safe to run twice. A name-only row blocks whoever currently carries that login, and `!yesai` / `!unbangifter` remove it.
+- `createPersonList(db, clock, table)` (`src/core/person-list.ts`): `has({ id, login })`, `add(user, addedBy)`, `remove({ id, login })`. `optOuts` and `bannedGifters` are locals in `createCore`.
+- `Submission` gained `{ status: 'skipped', reason: 'opted_out' }`, returned by `generations.submit` for a Manual Generation whose resolved account (or typed name, for a name-only row) is opted out; no Generation row is written and no listener is told. #10: check the status after `submit` and word the DM yourself; the Twitch wording is `@<caller> <name> does not partake in ai sweatlings.` (`commands/aisweatling.ts`).
+- `decideTrigger(notice, facts)` now takes `TriggerFacts` (`chatterOptedOut`, `chatterBanned`, `recipientOptedOut`), and a skip carries `recipient` and `gifter`. A ban is checked only on `sub_gift` and `community_sub_gift`, as the Trigger rules table says: a Banned Gifter's own `sub`, `resub`, upgrade or `pay_it_forward` still makes a Sweatling.
+- `skipped_triggers`: `trigger_kind`, `source`, `twitch_message_id` (unique; a redelivered skipped notice is recorded once), `subject_name`, `recipient_user_id`, `gifter_user_id`, `requester_user_id`, `reason` (`opted_out | banned_gifter | anonymous_gifter | anonymous_chatter`), `created_at`. For a skipped `sub_gift` the recipient is who was gifted and the gifter is the chatter; for everything else the recipient is the chatter. #12 statistics can count by `reason`.
+- `!noai`/`!yesai` reply `@<displayName> You will no longer receive AI sweatlings` / `... will now receive ...` whether or not anything changed (old behaviour). `!unbangifter` is silent when nothing was banned (old behaviour); `!bangifter` for a name Helix does not know answers `There is no Twitch user named <name>.` and bans nothing.
+- An Opt-out given while a Generation for that person is already pending does not cancel it.
+
+### From ticket 5 (Retries and resilience, branch `ticket-5`)
+
+- Details are in the repo `CLAUDE.md` under "Attempts, Retries and resume".
+- `CoreDeps`/`GenerationDeps` have `maxAttempts` (= `MAX_RETRIES`, total Attempts including the first); `bootApp({ maxAttempts })` defaults to 3, so a single scripted failure no longer fails a Generation: use `bootApp({ maxAttempts: 1 })` or script a failure per Attempt (the upload needs 3 `failNext()` per Attempt).
+- `core.start()` resumes pending Generations no older than 10 minutes. `restoreTrigger` in `src/core/generation/service.ts` rebuilds the Trigger from the `generations` row (Manual and subscription Triggers are covered). Anything a later ticket adds to a Trigger that listeners or the pipeline need must be stored on the row and restored there. A Discord Manual Generation resumes with `source: 'discord'`, `requester: null`; a listener that matches replies by an in-memory map of `generationId` will not recognise it after a restart.
+- Generations failed at startup (older than 10 minutes, no Attempts left, row cannot be rebuilt) are not told to subscribers, so nobody gets an apology for them: the Twitch chat port rejects sends until the adapter has started, which is after `core.start()`.
+- #8: `resume()` takes the Theme from the row and asks `interpretation(subjectName, recipient)` again for the Meaning; keep that signature or adjust the call.
+- #7: resume does not re-check Opt-outs; a Generation accepted before the Opt-out is still made.
+- #10: `generations.submit` rejects with `RecipientLookupError` (exported from `service.ts`, has `subjectName`) when Helix fails; catch it and DM a reply, as `commands/aisweatling.ts` does for chat. Admin commands (`!addadmin`, `!deladmin`) still give no reply on a Helix failure.
+- On a Retry the core strips the Subject Name (whole word, any case, with surrounding double quotes) from the text model's answer before the image call; the stored `attempts.prompt` is the stripped one. A name that is also an ordinary word (e.g. "Blue") is stripped too.
+- Upload tries within an Attempt are immediate (no delay between them).
+- In-flight Generations are still not awaited at shutdown; in production they stay pending and are resumed. In a test, `app.restart()` while one is in flight would run it twice.
+- Under heavy machine load (several suites at once) unrelated tests hit the 20 s timeout or the Postgres container health check; rerun before suspecting the code.
+
+### From ticket 7 (Opt-outs and Banned Gifters, branch `ticket-7`)
+
+- Recipes are in the repo `CLAUDE.md` ("Opt-outs and Banned Gifters", "Skipped Triggers"). Migration `0012_opt_outs_and_bans`.
+- `opt_outs` and `banned_gifters` have the same shape (`PersonListTable`): `id`, `twitch_user_id` (unique, FK to `users`, nullable), `login` (unique, lowercase, nullable), `added_by` (`'twitch_user' | 'import'`), `added_by_user_id`, `added_at`; a check constraint requires exactly one of `twitch_user_id` and `login`. #15 (import): resolved names get an ID row (`people.remember` first), unresolved ones a `login`-only row with `added_by: 'import'`; use `on conflict do nothing` on the respective column to be safe to run twice. A name-only row blocks whoever currently carries that login, and `!yesai` / `!unbangifter` remove it.
+- `createPersonList(db, clock, table)` (`src/core/person-list.ts`): `has({ id, login })`, `add(user, addedBy)`, `remove({ id, login })`. `optOuts` and `bannedGifters` are locals in `createCore`.
+- `Submission` gained `{ status: 'skipped', reason: 'opted_out' }`, returned by `generations.submit` for a Manual Generation whose resolved account (or typed name, for a name-only row) is opted out; no Generation row is written and no listener is told. #10: check the status after `submit` and word the DM yourself; the Twitch wording is `@<caller> <name> does not partake in ai sweatlings.` (`commands/aisweatling.ts`).
+- `decideTrigger(notice, facts)` now takes `TriggerFacts` (`chatterOptedOut`, `chatterBanned`, `recipientOptedOut`), and a skip carries `recipient` and `gifter`. A ban is checked only on `sub_gift` and `community_sub_gift`, as the Trigger rules table says: a Banned Gifter's own `sub`, `resub`, upgrade or `pay_it_forward` still makes a Sweatling.
+- `skipped_triggers`: `trigger_kind`, `source`, `twitch_message_id` (unique; a redelivered skipped notice is recorded once), `subject_name`, `recipient_user_id`, `gifter_user_id`, `requester_user_id`, `reason` (`opted_out | banned_gifter | anonymous_gifter | anonymous_chatter`), `created_at`. For a skipped `sub_gift` the recipient is who was gifted and the gifter is the chatter; for everything else the recipient is the chatter. #12 statistics can count by `reason`.
+- `!noai`/`!yesai` reply `@<displayName> You will no longer receive AI sweatlings` / `... will now receive ...` whether or not anything changed (old behaviour). `!unbangifter` is silent when nothing was banned (old behaviour); `!bangifter` for a name Helix does not know answers `There is no Twitch user named <name>.` and bans nothing.
+- An Opt-out given while a Generation for that person is already pending does not cancel it.
+
+### From ticket 11 (Mute and the record of Announcements, branch `ticket-11`)
 
 - Recipes are in the repo `CLAUDE.md` (Mute, Record of Announcements).
 - Migration `0013_announcements_and_mute` creates both tables. `announcements`: `id`, `generation_id` (FK), `destination` (`twitch | discord | websocket`, check constraint), `status` (`sent | muted | failed`, check constraint), `created_at`. One row per Announcement; there is no per-channel column, so a Discord destination with several channels writes one row per channel with the same `destination`, or adds a column in its own migration.
@@ -133,3 +169,13 @@ Decision (found during research): the WebSocket cursor must not be the Generatio
 - `!mute` / `!unmute` are idempotent and always confirm; nothing records who muted.
 - `createTwitchAnnouncer` now takes `{ chat, mute, announcements }`.
 - Flaky under load, not caused by this ticket: with several agents running suites at once (load average above 15) tests hit the 20 s timeout at random, and `manual-generation.test.ts` "delivery sequence numbers follow the order Generations succeed in" can fail because the second Generation may reach the image model before the first, so `holdNext()` holds the wrong one.
+
+### From ticket 13 (WebSocket delivery with replay, branch `ticket-13`)
+
+- Protocol is in `README.md` ("WebSocket"); the recipe is in the repo `CLAUDE.md`. `ws://host:HTTP_PORT/ws[?after=<deliverySeq>]`; messages `sweatling` (`seq` = `deliverySeq`, `sweatling` = the `Sweatling` of `src/core/sweatling.ts`, unified with #12), `too_far_behind` (`replayLimit`), `live` (`seq`). Added beyond the ticket: the `live` message, sent after any replay, so a client knows from which `seq` the connection is gapless.
+- `src/core/sweatling-feed.ts` (`core.sweatlingFeed`): `follow(after, send)` and `push()`. A Generation listener in `core.ts` only calls `push()`; what is sent is always read from the database by `delivery_seq` (via `sweatlingRows`), never taken from the `FinishedGeneration`, because listeners can be told about two successes in the opposite order of their sequence. Replays and pushes run one at a time and each follower has its own position, which is what prevents a loss or a duplicate around a replay.
+- Anything that makes a Generation succeed outside `generations` listeners (the import #15, a startup resume in #5 that does not tell subscribers) is not pushed live until the next in-process success calls `push()`; clients that reconnect get it by replay. Call `core.sweatlingFeed.push()` after such writes if live delivery matters. Rows must have `status = 'succeeded'`, `delivery_seq` and `image_id` (see #12's note) and take `delivery_seq` under the advisory lock.
+- Replay limit is 100, a default on `CoreDeps.replayLimit`, not an environment key. `too_far_behind` clients page `GET /sweatlings` back to their cursor.
+- The upgrade is handled in `src/adapters/http/websocket.ts` (`ws` package, `noServer`), attached in `startHttpServer`; it bypasses the HTTP route table and CORS. `http.close()` terminates open sockets (clients see 1006). Ping interval 30 s (`wsPingIntervalMs` option, real timers, not the `Clock` port).
+- Tests: `app.ws({ after, answerPings })` in `test/harness/ws.ts`; `bootApp({ replayLimit, wsPingIntervalMs })`. The no-duplicate case is deterministic (a slow Twitch chat send holds the push back); the no-loss case under concurrency is a stress test, not a forced interleaving.
+- New dependencies: `ws`, dev `@types/ws`. Not checked behind a reverse proxy or in the compose stack (the stack files are unchanged; same port).
