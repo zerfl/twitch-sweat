@@ -18,14 +18,15 @@ A core that never imports an SDK, ports it depends on, adapters around it. Node 
 
 - `src/main.ts`: composition root. The only place that reads the environment and wires real adapters.
 - `src/config.ts`: zod schema for every environment key. A new key goes here, in `.env.template`, and in `validEnv()` in `test/harness/process.ts`.
-- `src/core/`: the application. `core.ts` exposes `Core` (`start`, `stop`, `health`); driving adapters call its methods. `ports.ts` holds the port interfaces and the `Ports` bundle.
-- `src/adapters/`: one file or folder per adapter. `http/server.ts` serves `Core` over HTTP; `system-clock.ts` is the real `Clock`.
+- `src/core/`: the application. `core.ts` exposes `Core` (`start`, `stop`, `health`, `handleChatMessage`, `handleChatNotice`, `twitchTokens`); driving adapters call its methods. `ports.ts` holds the port interfaces and the `Ports` bundle. `twitch.ts` holds what Twitch tells the core as plain data (`ChatMessage`, `TwitchNotice`, `TwitchUser`). `commands/` holds the chat commands, `permissions.ts` who may run them, `chat-outbox.ts` the rate-limited queue everything said in Twitch chat goes through, `people.ts` the `users` table.
+- `src/adapters/`: one file or folder per adapter. `http/server.ts` serves `Core` over HTTP; `system-clock.ts` is the real `Clock`; `twitch/twitch.ts` is the whole Twitch connection (EventSub in, chat API out, token refresh) and the only file that imports Twurple.
+- `src/scripts/`: separate entry points. `twitch-authorize.ts` authorizes the bot account.
 - `src/db/`: `database.ts` (Kysely on `pg`; bigint columns are read as `number`), `schema.ts` (table types), `migrations/` plus the list in `migrate.ts`. `core.start()` applies migrations.
-- `test/harness/`: `bootApp()` in `boot.ts` starts the core with every port faked (`fakes.ts`), a fresh database in the run's shared Testcontainers Postgres, and the real HTTP adapter on an ephemeral port. `runMain()` in `process.ts` runs `src/main.ts` as a child process.
+- `test/harness/`: `bootApp()` in `boot.ts` starts the core with every port faked (`fakes.ts`), a fresh database in the run's shared Testcontainers Postgres, and the real HTTP adapter on an ephemeral port. `runMain()` in `process.ts` runs `src/main.ts` as a child process, with `TWITCH_ENABLED=false` so dummy credentials never reach Twitch.
 
 ### Tests
 
-`pnpm test` (needs Docker) and `pnpm typecheck`. Tests go through `bootApp()`: act as the outside world would, assert on `app.get(path)`, messages recorded by fakes, and rows via `app.db`. `app.restart()` reboots on the same database. Time only moves through `app.fakes.clock.advance(ms)`, which runs due timers and awaits them. Core code takes time from `ports.clock`, never `Date.now()` or `setInterval`.
+`pnpm test` (needs Docker) and `pnpm typecheck`. Tests go through `bootApp()`: act as the outside world would, assert on `app.get(path)`, messages recorded by fakes, and rows via `app.db`. Twitch input is `app.twitch.say(user, text)` and `app.twitch.notice({...})` (`test/harness/twitch.ts`, which also exports `BROADCASTER`); what the bot said in chat is `app.fakes.twitchChat.sent`, and `app.fakes.twitchChat.failNext()` makes a send fail. `app.restart()` reboots on the same database. Time only moves through `app.fakes.clock.advance(ms)`, which runs due timers and awaits them. Core code takes time from `ports.clock` (`now`, `every`, `after`), never `Date.now()` or real timers.
 
 ### Adding things
 
@@ -33,4 +34,7 @@ A core that never imports an SDK, ports it depends on, adapters around it. Node 
 - Driving adapter (Twitch, Discord): add a method to `Core` taking plain data; the adapter translates SDK events into calls to it and is started in `src/main.ts` after `core.start()`. Tests call the `Core` method directly.
 - Table: new file in `src/db/migrations/`, registered in `src/db/migrate.ts`, with its type in `src/db/schema.ts`. Never edit a shipped migration. Timestamps are `timestamptz` written from `ports.clock.now()`.
 - HTTP route: add to `routes` in `src/adapters/http/server.ts`.
-- Command: none exist yet; the ticket that adds the first one decides where handlers live and records it here.
+- Command: export a `Command` (`src/core/commands/command.ts`: name, permission, `run` returning the reply or nothing) from a file in `src/core/commands/` and add it to the list in `commands/index.ts`. A command that needs the database or a port should be built by a factory taking those, called where the list is built. A caller without the permission is ignored silently.
+- Permission level: add it to `Permission` and to `allows` in `src/core/permissions.ts`. Bot Admin is currently the Broadcaster only.
+- Chat output: `chat.send(text)` on the outbox in `core.ts`, never `ports.twitchChat` directly.
+- Twitch notice handling: `handleChatNotice` in `core.ts` receives every subscription notice as a `TwitchNotice`; shared-chat events from other channels are already dropped there. A new notice field is added to the type in `src/core/twitch.ts` and mapped in `toNotice` in the adapter.
