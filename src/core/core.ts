@@ -3,11 +3,13 @@ import type { Logger } from 'pino';
 import type { Db } from '../db/database.ts';
 import { migrateToLatest } from '../db/migrate.ts';
 import { createTwitchAnnouncer } from './announcer.ts';
+import { createAnnouncements } from './announcements.ts';
 import { createBotAdmins } from './bot-admins.ts';
 import { createChatOutbox } from './chat-outbox.ts';
 import { createChatCommands } from './commands/index.ts';
 import { createGenerationService, type GenerationService } from './generation/service.ts';
 import { decideTrigger } from './generation/subscription.ts';
+import { createMute } from './mute.ts';
 import { createPeople } from './people.ts';
 import { createPersonList } from './person-list.ts';
 import { createPermissions } from './permissions.ts';
@@ -72,7 +74,10 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, 
 		optOuts,
 		skippedTriggers,
 	});
-	generations.subscribe(createTwitchAnnouncer(chat));
+	// ticket-11: Mute and the record of Announcements.
+	const mute = createMute(db, ports.clock);
+	const announcements = createAnnouncements(db, ports.clock);
+	generations.subscribe(createTwitchAnnouncer({ chat, mute, announcements }));
 	const runChatCommand = createChatCommands({
 		permissions,
 		botAdmins,
@@ -81,6 +86,7 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, 
 		bannedGifters,
 		twitchUsers: ports.twitchUsers,
 		people,
+		mute,
 	});
 	// True for events from another channel in a shared chat session.
 	const isForeign = (event: { sourceBroadcasterId: string | null }) =>
