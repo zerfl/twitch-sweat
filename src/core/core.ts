@@ -13,6 +13,7 @@ import { createMute } from './mute.ts';
 import { createPeople } from './people.ts';
 import { createPermissions } from './permissions.ts';
 import type { Ports } from './ports.ts';
+import { createSweatlingReader, type SweatlingReader } from './sweatling-reader.ts';
 import { startProcessRun, type ProcessRun } from './process-runs.ts';
 import { createTwitchTokenStore, type TwitchTokenStore } from './twitch-tokens.ts';
 import type { ChatMessage, TwitchNotice } from './twitch.ts';
@@ -46,6 +47,8 @@ export interface Core {
 	twitchTokens: TwitchTokenStore;
 	/** Submit a Trigger; subscribe to Generations that end. */
 	generations: GenerationService;
+	/** Finished Sweatlings, as clients read them. */
+	sweatlings: SweatlingReader;
 }
 
 export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute }: CoreDeps): Core {
@@ -67,6 +70,7 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute }
 	return {
 		twitchTokens: createTwitchTokenStore(db, ports.clock),
 		generations,
+		sweatlings: createSweatlingReader(db, ports.imageHost),
 		async start() {
 			const applied = await migrateToLatest(db);
 			logger.info({ applied }, 'migrations up to date');

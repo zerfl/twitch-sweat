@@ -10,3 +10,6 @@
 
 # Old JSON state, read only by the import.
 /data
+
+# agent worktrees
+.claude/worktrees/
