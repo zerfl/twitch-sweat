@@ -1,3 +1,4 @@
+import type { Meanings } from '../meanings.ts';
 import type { Settings } from '../settings.ts';
 import type { TwitchUser } from '../twitch.ts';
 
@@ -7,6 +8,15 @@ export type Interpretation = (
 	recipient: TwitchUser | null,
 ) => Promise<{ meaning: string | null; theme: string | null }>;
 
-export function createInterpretation({ settings }: { settings: Settings }): Interpretation {
-	return async () => ({ meaning: null, theme: await settings.theme() });
+export function createInterpretation({
+	meanings,
+	settings,
+}: {
+	meanings: Meanings;
+	settings: Settings;
+}): Interpretation {
+	return async (subjectName, recipient) => ({
+		meaning: await meanings.find(subjectName, recipient),
+		theme: await settings.theme(),
+	});
 }

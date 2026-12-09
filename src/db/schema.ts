@@ -87,7 +87,20 @@ export interface SettingsTable {
 	theme_updated_at: Date | null;
 }
 
+/** Exactly one of `twitch_user_id` and `name` is set. */
+export interface MeaningsTable {
+	id: GeneratedAlways<number>;
+	twitch_user_id: string | null;
+	/** Lowercase; for names that are not a Twitch account. */
+	name: string | null;
+	meaning: string;
+	/** Null when imported. */
+	set_by_user_id: string | null;
+	set_at: Date;
+}
+
 export interface Database {
+	meanings: MeaningsTable;
 	settings: SettingsTable;
 	attempts: AttemptsTable;
 	generations: GenerationsTable;
