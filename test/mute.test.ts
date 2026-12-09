@@ -39,7 +39,7 @@ test('an Announcement Twitch refuses is recorded as failed', async () => {
 });
 
 test('while Muted a sub still gets its Sweatling, but neither success nor failure is posted to Twitch chat', async () => {
-	const app = await bootApp();
+	const app = await bootApp({ maxAttempts: 1 });
 
 	await app.twitch.say(BROADCASTER, '!mute');
 	expect(app.fakes.twitchChat.sent).toEqual([
@@ -61,7 +61,7 @@ test('while Muted a sub still gets its Sweatling, but neither success nor failur
 });
 
 test('while Muted the outcome of a Manual Generation and other command replies are still posted', async () => {
-	const app = await bootApp();
+	const app = await bootApp({ maxAttempts: 1 });
 	await app.twitch.say(BROADCASTER, '!mute');
 	app.fakes.twitchChat.sent.length = 0;
 
