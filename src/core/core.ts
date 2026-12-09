@@ -7,6 +7,7 @@ import { createAnnouncements } from './announcements.ts';
 import { createBotAdmins } from './bot-admins.ts';
 import { createChatOutbox } from './chat-outbox.ts';
 import { createChatCommands } from './commands/index.ts';
+import { createInterpretation } from './generation/interpretation.ts';
 import { createGenerationService, type GenerationService } from './generation/service.ts';
 import { decideTrigger } from './generation/subscription.ts';
 import { createMute } from './mute.ts';
@@ -17,6 +18,8 @@ import type { Ports } from './ports.ts';
 import { createSweatlingReader, type SweatlingReader } from './sweatling-reader.ts';
 import { startProcessRun, type ProcessRun } from './process-runs.ts';
 import { createSweatlingFeed, type SweatlingFeed } from './sweatling-feed.ts';
+import { createSettings } from './settings.ts';
+import { createMeanings } from './meanings.ts';
 import { createSkippedTriggers } from './skipped-triggers.ts';
 import { createTwitchTokenStore, type TwitchTokenStore } from './twitch-tokens.ts';
 import type { ChatMessage, TwitchNotice } from './twitch.ts';
@@ -73,6 +76,9 @@ export function createCore({
 	const people = createPeople(db, ports.clock);
 	const botAdmins = createBotAdmins({ db, clock: ports.clock, twitchUsers: ports.twitchUsers, people, broadcasterId });
 	const permissions = createPermissions({ broadcasterId, botAdmins });
+	const settings = createSettings(db, ports.clock);
+	const meanings = createMeanings({ db, clock: ports.clock, twitchUsers: ports.twitchUsers, people });
+	const interpretation = createInterpretation({ meanings, settings });
 	// ticket-7
 	const optOuts = createPersonList(db, ports.clock, 'opt_outs');
 	const bannedGifters = createPersonList(db, ports.clock, 'banned_gifters');
@@ -86,6 +92,7 @@ export function createCore({
 		maxAttempts,
 		optOuts,
 		skippedTriggers,
+		interpretation,
 	});
 	// ticket-11: Mute and the record of Announcements.
 	const mute = createMute(db, ports.clock);
@@ -101,6 +108,8 @@ export function createCore({
 		bannedGifters,
 		twitchUsers: ports.twitchUsers,
 		people,
+		settings,
+		meanings,
 		mute,
 	});
 	// True for events from another channel in a shared chat session.

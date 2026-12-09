@@ -27,8 +27,9 @@ test('a failed Attempt is followed by a Retry within the same Generation', async
 	]);
 });
 
-test('a Retry still gives the text model the name but the name never reaches the image model', async () => {
+test('a Retry still gives the text model the name and Meaning but the name never reaches the image model', async () => {
 	const app = await bootApp();
+	await app.twitch.say(BROADCASTER, '!setmeaning Cheese_Wizard a sorcerer of dairy');
 	// A text model that writes the name into its prompt even when told not to.
 	app.fakes.textModel.replyWith(
 		'An oil painting of a blue avatar under a sign reading "Cheese_Wizard", cheese everywhere',
@@ -42,6 +43,7 @@ test('a Retry still gives the text model the name but the name never reaches the
 	expect(first!.input).toContain('Cheese_Wizard');
 	expect(first!.instructions).toContain('The name must be visible in the image as lettering');
 	expect(retry!.input).toContain('Cheese_Wizard');
+	expect(retry!.input).toContain('a sorcerer of dairy');
 	expect(retry!.instructions).not.toContain('The name must be visible in the image as lettering');
 	expect(retry!.instructions).toContain('The name must not appear anywhere in your prompt');
 
