@@ -6,4 +6,6 @@ export async function up(db: Kysely<unknown>): Promise<void> {
 		alter table generations add constraint generations_status_check
 		check (status in ('pending', 'succeeded', 'failed', 'skipped'))
 	`.execute(db);
+
+	await db.schema.alterTable('announcements').addColumn('channel_id', 'text').execute();
 }

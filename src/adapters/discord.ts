@@ -57,9 +57,13 @@ export function createDiscordAdapter({ token, channelIds, logger }: DiscordAdapt
 		});
 		// An unhandled 'error' event would crash the process.
 		client.on(Events.Error, (err) => logger.error({ err }, 'discord client error'));
-		client.on(Events.ShardReady, () => {
+		const up = () => {
 			logger.info('discord connected');
 			void core.recordConnection({ service: 'discord', event: 'connected' });
+		};
+		// The first one comes before `ClientReady`, which reports the connection once messages can be sent.
+		client.on(Events.ShardReady, () => {
+			if (connected) up();
 		});
 		client.on(Events.ShardResume, () => {
 			logger.info('discord reconnected');
@@ -77,6 +81,7 @@ export function createDiscordAdapter({ token, channelIds, logger }: DiscordAdapt
 		client.on(Events.ShardError, (err) => logger.warn({ err }, 'discord connection error'));
 		client.once(Events.ClientReady, (readyClient) => {
 			connected = readyClient;
+			up();
 			for (const channelId of channelIds) {
 				sendableChannel(readyClient, channelId).catch((err) =>
 					logger.error({ err, channelId }, 'discord channel unusable: check DISCORD_CHANNELS'),

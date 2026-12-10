@@ -1,3 +1,4 @@
+import type { Logger } from 'pino';
 import type { Db } from '../db/database.ts';
 import type { AnnouncementsTable } from '../db/schema.ts';
 import type { Clock } from './ports.ts';
@@ -7,16 +8,45 @@ export type AnnouncementStatus = AnnouncementsTable['status'];
 
 /** What became of each Announcement: one row per attempt to tell one destination about a Generation. */
 export interface Announcements {
-	record(generationId: number, destination: AnnouncementDestination, status: AnnouncementStatus): Promise<void>;
+	/** Never rejects: a lost row must not cost anyone their Announcement. `channelId` only for Discord. */
+	record(
+		generationId: number,
+		destination: AnnouncementDestination,
+		status: AnnouncementStatus,
+		channelId?: string,
+	): Promise<void>;
+	/** Which of these Generations have a row for `destination`. */
+	recordedFor(generationIds: number[], destination: AnnouncementDestination): Promise<Set<number>>;
 }
 
-export function createAnnouncements(db: Db, clock: Clock): Announcements {
+export function createAnnouncements(db: Db, clock: Clock, logger: Logger): Announcements {
 	return {
-		async record(generationId, destination, status) {
-			await db
-				.insertInto('announcements')
-				.values({ generation_id: generationId, destination, status, created_at: clock.now() })
+		async record(generationId, destination, status, channelId) {
+			try {
+				await db
+					.insertInto('announcements')
+					.values({
+						generation_id: generationId,
+						destination,
+						channel_id: channelId ?? null,
+						status,
+						created_at: clock.now(),
+					})
+					.execute();
+			} catch (err) {
+				logger.error({ err, generationId, destination, status }, 'announcement not recorded');
+			}
+		},
+		async recordedFor(generationIds, destination) {
+			if (generationIds.length === 0) return new Set();
+			const rows = await db
+				.selectFrom('announcements')
+				.select('generation_id')
+				.distinct()
+				.where('destination', '=', destination)
+				.where('generation_id', 'in', generationIds)
 				.execute();
+			return new Set(rows.map((row) => row.generation_id));
 		},
 	};
 }

@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { bootApp } from './harness/boot.ts';
+import { OPERATOR_DISCORD_ID } from './harness/discord.ts';
 import { BROADCASTER } from './harness/twitch.ts';
 
 const viewer = { id: '2001', login: 'cheese_wizard', displayName: 'Cheese_Wizard' };
@@ -127,4 +128,119 @@ test('a pending Generation is not made after the restart if its Recipient opted 
 		{ subject_name: 'Cheese_Wizard', status: 'skipped' },
 	]);
 	expect(app.fakes.imageModel.prompts).toHaveLength(1);
+});
+
+const twitchConnects = (app: Awaited<ReturnType<typeof bootApp>>) =>
+	app.core.recordConnection({ service: 'twitch', event: 'connected' });
+const discordConnects = (app: Awaited<ReturnType<typeof bootApp>>) =>
+	app.core.recordConnection({ service: 'discord', event: 'connected' });
+
+test('a Sweatling made just before a restart but never announced in Twitch chat is announced once Twitch is connected, once', async () => {
+	const app = await bootApp();
+	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', isPrime: false, months: 1 });
+	await app.idle();
+	// As after a crash between the success and the Announcement.
+	await app.db.deleteFrom('announcements').where('destination', '=', 'twitch').execute();
+	app.fakes.twitchChat.sent.length = 0;
+	app.fakes.discord.posts.length = 0;
+
+	await app.restart();
+	expect(app.fakes.twitchChat.sent).toEqual([]);
+	await twitchConnects(app);
+	await discordConnects(app);
+
+	expect(app.fakes.twitchChat.sent).toEqual([
+		'Thank you @cheese_wizard for subscribing dnkLove This is for you: https://images.test/img-1.png',
+	]);
+	expect(app.fakes.discord.posts).toEqual([]);
+
+	await twitchConnects(app);
+	await app.restart();
+	await twitchConnects(app);
+	expect(app.fakes.twitchChat.sent).toHaveLength(1);
+});
+
+test('a Sweatling never posted to Discord before a restart is posted once Discord is connected, once', async () => {
+	const app = await bootApp();
+	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', isPrime: false, months: 1 });
+	await app.idle();
+	await app.db.deleteFrom('announcements').where('destination', '=', 'discord').execute();
+	app.fakes.twitchChat.sent.length = 0;
+	app.fakes.discord.posts.length = 0;
+
+	await app.restart();
+	expect(app.fakes.discord.posts).toEqual([]);
+	await discordConnects(app);
+	await twitchConnects(app);
+
+	expect(app.fakes.discord.posts.map((post) => post.text)).toEqual([
+		"Thank you `cheese_wizard` for subscribing. Here's your sweatling: https://images.test/img-1.png",
+		"Thank you `cheese_wizard` for subscribing. Here's your sweatling: https://images.test/img-1.png",
+	]);
+	expect(app.fakes.twitchChat.sent).toEqual([]);
+
+	await discordConnects(app);
+	await app.restart();
+	await discordConnects(app);
+	expect(app.fakes.discord.posts).toHaveLength(2);
+});
+
+test('a Sweatling announced long before the restart is left alone', async () => {
+	const app = await bootApp();
+	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', isPrime: false, months: 1 });
+	await app.idle();
+	await app.db.deleteFrom('announcements').execute();
+	app.fakes.twitchChat.sent.length = 0;
+	app.fakes.clock.set(new Date(app.fakes.clock.now().getTime() + 11 * 60_000));
+
+	await app.restart();
+	await twitchConnects(app);
+
+	expect(app.fakes.twitchChat.sent).toEqual([]);
+});
+
+test('someone whose pending Generation is given up on at startup gets the apology once Twitch is connected', async () => {
+	const app = await bootApp({ imagesPerMinute: 1 });
+	await app.twitch.say(BROADCASTER, '!aisweatling first');
+	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', isPrime: false, months: 1 });
+	await app.discord.dm(OPERATOR_DISCORD_ID, '!generateimage Bob');
+	await app.idle();
+	await app.stop();
+	app.fakes.twitchChat.sent.length = 0;
+
+	app.fakes.clock.set(new Date(app.fakes.clock.now().getTime() + 11 * 60_000));
+	await app.restart();
+	await app.idle();
+	expect(app.fakes.twitchChat.sent).toEqual([]);
+	await twitchConnects(app);
+	await discordConnects(app);
+
+	expect(app.fakes.twitchChat.sent).toEqual([
+		'Thank you @cheese_wizard for subscribing dnkLove Unfortunately, I was unable to generate an image for you.',
+	]);
+	expect(app.fakes.discord.dms.map((dm) => dm.text)).toEqual(['Unable to generate image for Bob']);
+});
+
+test('a Generation with no Attempts left at startup fails with the apology', async () => {
+	const app = await bootApp({ imagesPerMinute: 1, maxAttempts: 1 });
+	await app.twitch.say(BROADCASTER, '!aisweatling first');
+	await app.twitch.say(BROADCASTER, '!aisweatling Bob');
+	await app.idle();
+	await app.stop();
+	const bob = await app.db
+		.selectFrom('generations')
+		.select('id')
+		.where('subject_name', '=', 'Bob')
+		.executeTakeFirstOrThrow();
+	const at = app.fakes.clock.now();
+	await app.db
+		.insertInto('attempts')
+		.values({ generation_id: bob.id, number: 1, outcome: 'failed', started_at: at, finished_at: at })
+		.execute();
+	app.fakes.twitchChat.sent.length = 0;
+
+	await app.restart();
+	await twitchConnects(app);
+
+	expect(app.fakes.twitchChat.sent).toEqual(['Sorry, TheBroadcaster, I was unable to generate an image for you.']);
 });

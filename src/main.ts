@@ -89,10 +89,11 @@ try {
 		stopping = true;
 		logger.info({ signal }, 'stopping');
 		try {
+			// The core first: running Generations finish and are announced through the adapters.
+			await core.stop();
 			twitch?.stop();
 			await discord?.stop();
 			await http.close();
-			await core.stop();
 			await db.destroy();
 			logger.info('stopped');
 			process.exit(0);

@@ -1,3 +1,4 @@
+import { sql } from 'kysely';
 import { expect, test } from 'vitest';
 import { bootApp } from './harness/boot.ts';
 import { BROADCASTER } from './harness/twitch.ts';
@@ -114,4 +115,80 @@ test('a failed upload is tried again with the same image and does not use up an 
 	expect(app.fakes.twitchChat.sent).toEqual([
 		"@TheBroadcaster requested generation for @Bob. Here's the sweatling: https://images.test/img-1.png",
 	]);
+});
+
+/** Makes the database refuse the next `times` writes matching `event` on `table` (and `condition`). */
+async function refuseWrites(
+	app: Awaited<ReturnType<typeof bootApp>>,
+	{ table, event, condition = 'true', times }: { table: string; event: string; condition?: string; times: number },
+) {
+	// A sequence, because its counting survives the rollback of the refused statement.
+	await sql`create sequence refused_writes`.execute(app.db);
+	await sql
+		.raw(
+			`create function refuse_write() returns trigger language plpgsql as $$
+			begin
+				if nextval('refused_writes') <= ${times} then raise exception 'database hiccup'; end if;
+				return new;
+			end $$`,
+		)
+		.execute(app.db);
+	await sql
+		.raw(
+			`create trigger refuse_write before ${event} on ${table}
+			for each row when (${condition}) execute function refuse_write()`,
+		)
+		.execute(app.db);
+}
+
+test('a database hiccup while recording an Attempt does not lose the Generation', async () => {
+	const app = await bootApp();
+	await refuseWrites(app, { table: 'attempts', event: 'insert', times: 2 });
+
+	await app.twitch.say(BROADCASTER, '!aisweatling Bob');
+	await app.idle();
+
+	expect(await attemptsOf(app)).toMatchObject([{ number: 1, outcome: 'succeeded' }]);
+	expect(await app.db.selectFrom('generations').select('status').execute()).toEqual([{ status: 'succeeded' }]);
+	expect(app.fakes.twitchChat.sent).toHaveLength(1);
+});
+
+test('a database hiccup while recording the success does not lose the Sweatling', async () => {
+	const app = await bootApp();
+	await refuseWrites(app, { table: 'generations', event: 'update', condition: `new.status = 'succeeded'`, times: 2 });
+
+	await app.twitch.say(BROADCASTER, '!aisweatling Bob');
+	await app.idle();
+
+	expect(await app.db.selectFrom('generations').select(['status', 'image_id']).execute()).toEqual([
+		{ status: 'succeeded', image_id: 'img-1' },
+	]);
+	expect(app.fakes.imageModel.prompts).toHaveLength(1);
+	expect(app.fakes.twitchChat.sent).toEqual([
+		"@TheBroadcaster requested generation for @Bob. Here's the sweatling: https://images.test/img-1.png",
+	]);
+});
+
+test('a database hiccup while recording the final failure still gets the requester their apology', async () => {
+	const app = await bootApp({ maxAttempts: 1 });
+	await refuseWrites(app, { table: 'generations', event: 'update', condition: `new.status = 'failed'`, times: 2 });
+	app.fakes.imageModel.failNext();
+
+	await app.twitch.say(BROADCASTER, '!aisweatling Bob');
+	await app.idle();
+
+	expect(await app.db.selectFrom('generations').select('status').execute()).toEqual([{ status: 'failed' }]);
+	expect(app.fakes.twitchChat.sent).toEqual(['Sorry, TheBroadcaster, I was unable to generate an image for you.']);
+});
+
+test('when an Attempt can never be recorded, the Sweatling it made is still delivered', async () => {
+	const app = await bootApp();
+	await refuseWrites(app, { table: 'attempts', event: 'insert', times: 1000 });
+
+	await app.twitch.say(BROADCASTER, '!aisweatling Bob');
+	await app.idle();
+
+	expect(await attemptsOf(app)).toEqual([]);
+	expect(await app.db.selectFrom('generations').select('status').execute()).toEqual([{ status: 'succeeded' }]);
+	expect(app.fakes.twitchChat.sent).toHaveLength(1);
 });

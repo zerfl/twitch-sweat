@@ -11,11 +11,15 @@ export interface FakeDiscord extends Discord {
 	dms: { userId: string; text: string }[];
 	/** Makes the next post or private message fail. */
 	failNext(error?: Error): void;
+	/** Makes the next post or private message wait until `release` is called. */
+	holdNext(): { release(): void };
 }
 
 export function createFakeDiscord(): FakeDiscord {
 	const failures: Error[] = [];
-	const play = () => {
+	const holds: Promise<void>[] = [];
+	const play = async () => {
+		await holds.shift();
 		const failure = failures.shift();
 		if (failure) throw failure;
 	};
@@ -23,12 +27,17 @@ export function createFakeDiscord(): FakeDiscord {
 		posts: [],
 		dms: [],
 		failNext: (error = new Error('discord send failed')) => void failures.push(error),
+		holdNext() {
+			const { promise, resolve } = Promise.withResolvers<void>();
+			holds.push(promise);
+			return { release: resolve };
+		},
 		async post(channelId, text) {
-			play();
+			await play();
 			discord.posts.push({ channelId, text });
 		},
 		async dm(userId, text) {
-			play();
+			await play();
 			discord.dms.push({ userId, text });
 		},
 	};

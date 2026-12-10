@@ -121,18 +121,23 @@ export function createDiscordInterface({
 		},
 	};
 
-	// One unreachable channel must not keep the others from being told.
-	const postToChannels = async (text: string, told?: (status: 'sent' | 'failed') => Promise<void>) => {
-		for (const channelId of channelIds) {
-			const status = await discord.post(channelId, text).then(
-				() => 'sent' as const,
-				(err) => {
-					logger.error({ err, channelId }, 'discord channel message not sent');
-					return 'failed' as const;
-				},
-			);
-			await told?.(status);
-		}
+	// Side by side: a slow or unreachable channel must not keep the others waiting.
+	const postToChannels = async (
+		text: string,
+		told?: (channelId: string, status: 'sent' | 'failed') => Promise<void>,
+	) => {
+		await Promise.all(
+			channelIds.map(async (channelId) => {
+				const status = await discord.post(channelId, text).then(
+					() => 'sent' as const,
+					(err) => {
+						logger.error({ err, channelId }, 'discord channel message not sent');
+						return 'failed' as const;
+					},
+				);
+				await told?.(channelId, status);
+			}),
+		);
 	};
 
 	return {
@@ -163,8 +168,8 @@ export function createDiscordInterface({
 		async announce(generation) {
 			const { trigger, subjectName, result } = generation;
 			if (result.status === 'succeeded') {
-				await postToChannels(announcement(generation, result.imageUrl), (status) =>
-					announcements.record(generation.id, 'discord', status),
+				await postToChannels(announcement(generation, result.imageUrl), (channelId, status) =>
+					announcements.record(generation.id, 'discord', status, channelId),
 				);
 			}
 			if (trigger.kind === 'manual' && trigger.source === 'discord') {

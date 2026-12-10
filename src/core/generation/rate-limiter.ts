@@ -5,7 +5,7 @@ export interface RateLimiter {
 	schedule(task: () => Promise<void>): void;
 	/** Resolves once no task is running. Tasks still waiting for the limit are not running. */
 	idle(): Promise<void>;
-	/** Drops whatever is still waiting. */
+	/** Drops whatever is still waiting, and whatever is scheduled from now on. */
 	stop(): void;
 }
 
@@ -15,6 +15,7 @@ export function createRateLimiter(clock: Clock, limit: number, windowMs: number)
 	const running = new Set<Promise<void>>();
 	const startedAt: number[] = [];
 	let cancelWakeUp: (() => void) | undefined;
+	let stopped = false;
 
 	const drain = () => {
 		while (waiting.length > 0) {
@@ -36,6 +37,7 @@ export function createRateLimiter(clock: Clock, limit: number, windowMs: number)
 
 	return {
 		schedule(task) {
+			if (stopped) return;
 			waiting.push(task);
 			drain();
 		},
@@ -43,6 +45,7 @@ export function createRateLimiter(clock: Clock, limit: number, windowMs: number)
 			while (running.size > 0) await Promise.all(running);
 		},
 		stop() {
+			stopped = true;
 			waiting.length = 0;
 			cancelWakeUp?.();
 			cancelWakeUp = undefined;

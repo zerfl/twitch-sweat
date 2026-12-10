@@ -38,6 +38,8 @@ export async function bootApp({
 	maxAttempts = 3,
 	replayLimit = 100,
 	wsPingIntervalMs = 30_000,
+	/** How long `stop` waits for running Generations. 0: not at all, so a test may leave one held. */
+	stopGraceMs = 0,
 } = {}): Promise<TestApp> {
 	const db = createDatabase(await createMigratedDatabase());
 	const fakes = createFakes();
@@ -55,6 +57,7 @@ export async function bootApp({
 			discord: { channelIds: DISCORD_CHANNELS, operatorId: OPERATOR_DISCORD_ID },
 			maxAttempts,
 			replayLimit,
+			stopGraceMs,
 		});
 		await core.start();
 		http = await startHttpServer({ core, port: 0, host: '127.0.0.1', logger, wsPingIntervalMs });
@@ -65,8 +68,8 @@ export async function bootApp({
 		if (!http) return;
 		const server = http;
 		http = undefined;
-		await server.close();
 		await app.core.stop();
+		await server.close();
 	};
 
 	const app = {

@@ -77,13 +77,13 @@ test('each Discord Announcement is recorded per channel as sent or failed, and M
 	expect(app.fakes.discord.posts.map((post) => post.channelId)).toEqual([channelB]);
 	const recorded = await app.db
 		.selectFrom('announcements')
-		.select(['destination', 'status'])
+		.select(['channel_id', 'status'])
 		.where('destination', '=', 'discord')
-		.orderBy('id')
+		.orderBy('channel_id')
 		.execute();
 	expect(recorded).toEqual([
-		{ destination: 'discord', status: 'failed' },
-		{ destination: 'discord', status: 'sent' },
+		{ channel_id: channelA, status: 'failed' },
+		{ channel_id: channelB, status: 'sent' },
 	]);
 });
 

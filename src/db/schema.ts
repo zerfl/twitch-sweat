@@ -130,6 +130,8 @@ export interface AnnouncementsTable {
 	id: GeneratedAlways<number>;
 	generation_id: number;
 	destination: 'twitch' | 'discord' | 'websocket';
+	/** Which Discord channel; null for the other destinations. */
+	channel_id: string | null;
 	status: 'sent' | 'muted' | 'failed';
 	created_at: Date;
 }
