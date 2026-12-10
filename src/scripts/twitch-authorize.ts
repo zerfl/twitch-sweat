@@ -2,21 +2,31 @@
 import { exchangeCode, getTokenInfo } from '@twurple/auth';
 import { TWITCH_SCOPES } from '../adapters/twitch/twitch.ts';
 import { systemClock } from '../adapters/system-clock.ts';
+import { ConfigError, configSchema, loadEnv } from '../config.ts';
 import { createTwitchTokenStore } from '../core/twitch-tokens.ts';
 import { createDatabase } from '../db/database.ts';
 import { migrateToLatest } from '../db/migrate.ts';
 
-const clientId = process.env.TWITCH_CLIENT_ID;
-const clientSecret = process.env.TWITCH_CLIENT_SECRET;
-const redirectUri = process.env.TWITCH_REDIRECT_URI ?? 'http://localhost:3000';
-const code = process.argv[2];
-
-if (!clientId || !clientSecret) {
-	console.error('TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET must be set.');
+// Without DATABASE_URL the token is printed instead of stored.
+const envSchema = configSchema
+	.pick({ TWITCH_CLIENT_ID: true, TWITCH_CLIENT_SECRET: true, TWITCH_REDIRECT_URI: true, DATABASE_URL: true })
+	.partial({ DATABASE_URL: true });
+let env: ReturnType<typeof envSchema.parse>;
+try {
+	env = loadEnv(envSchema, process.env);
+} catch (error) {
+	if (!(error instanceof ConfigError)) throw error;
+	console.error(error.message);
 	process.exit(1);
 }
+const {
+	TWITCH_CLIENT_ID: clientId,
+	TWITCH_CLIENT_SECRET: clientSecret,
+	TWITCH_REDIRECT_URI: redirectUri,
+	DATABASE_URL: databaseUrl,
+} = env;
+const code = process.argv[2];
 
-const databaseUrl = process.env.DATABASE_URL;
 const db = databaseUrl ? createDatabase(databaseUrl) : undefined;
 if (db) {
 	// A code can be exchanged only once, so prove the database works before spending it.

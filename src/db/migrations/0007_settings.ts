@@ -12,6 +12,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
 		)
 		.addColumn('theme', 'text')
 		.addColumn('theme_updated_at', 'timestamptz')
+		.addColumn('muted', 'boolean', (c) => c.notNull().defaultTo(false))
+		.addColumn('muted_updated_at', 'timestamptz')
 		.execute();
 	await sql`insert into settings default values`.execute(db);
 }

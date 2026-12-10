@@ -4,6 +4,7 @@ import { createCloudflareImageListing } from '../adapters/cloudflare-image-listi
 import { readOldData } from '../adapters/old-data-files.ts';
 import { systemClock } from '../adapters/system-clock.ts';
 import { createTwitchDirectory } from '../adapters/twitch/directory.ts';
+import { ConfigError, configSchema, loadEnv } from '../config.ts';
 import { formatSummary, runImport } from '../core/import/import.ts';
 import { createDatabase } from '../db/database.ts';
 import { migrateToLatest } from '../db/migrate.ts';
@@ -39,23 +40,24 @@ try {
 const { values, positionals } = args!;
 if (positionals.length !== 1) fail(USAGE);
 
-const REQUIRED = [
-	'DATABASE_URL',
-	'TWITCH_BROADCASTER_ID',
-	'TWITCH_CLIENT_ID',
-	'TWITCH_CLIENT_SECRET',
-	'CLOUDFLARE_ACCOUNT_ID',
-	'CLOUDFLARE_API_TOKEN',
-] as const;
-const env = Object.fromEntries(REQUIRED.map((key) => [key, process.env[key]?.trim() ?? ''])) as Record<
-	(typeof REQUIRED)[number],
-	string
->;
-const unset = REQUIRED.filter((key) => !env[key]);
-if (unset.length > 0) fail(`These must be set: ${unset.join(', ')}`);
+const envSchema = configSchema.pick({
+	DATABASE_URL: true,
+	TWITCH_BROADCASTER_ID: true,
+	TWITCH_CLIENT_ID: true,
+	TWITCH_CLIENT_SECRET: true,
+	CLOUDFLARE_ACCOUNT_ID: true,
+	CLOUDFLARE_API_TOKEN: true,
+});
+let env: ReturnType<typeof envSchema.parse>;
+try {
+	env = loadEnv(envSchema, process.env);
+} catch (error) {
+	if (!(error instanceof ConfigError)) throw error;
+	fail(error.message);
+}
 
 // The database first: nothing is asked of Cloudflare or Twitch for a run that could not be stored.
-const db = createDatabase(env.DATABASE_URL);
+const db = createDatabase(env!.DATABASE_URL);
 try {
 	await migrateToLatest(db);
 } catch (error) {
@@ -75,13 +77,13 @@ try {
 			db,
 			clock: systemClock,
 			images: createCloudflareImageListing({
-				accountId: env.CLOUDFLARE_ACCOUNT_ID,
-				apiToken: env.CLOUDFLARE_API_TOKEN,
+				accountId: env!.CLOUDFLARE_ACCOUNT_ID,
+				apiToken: env!.CLOUDFLARE_API_TOKEN,
 			}),
-			twitch: createTwitchDirectory({ clientId: env.TWITCH_CLIENT_ID, clientSecret: env.TWITCH_CLIENT_SECRET }),
+			twitch: createTwitchDirectory({ clientId: env!.TWITCH_CLIENT_ID, clientSecret: env!.TWITCH_CLIENT_SECRET }),
 		},
 		{
-			broadcasterId: env.TWITCH_BROADCASTER_ID,
+			broadcasterId: env!.TWITCH_BROADCASTER_ID,
 			broadcasterLogin: values.broadcaster ?? null,
 			oldData: data,
 			adminLogins: values.admins.split(','),

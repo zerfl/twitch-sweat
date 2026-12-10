@@ -9,13 +9,15 @@ const list = text.transform((value) =>
 		.filter(Boolean),
 );
 
-const schema = z.object({
+export const configSchema = z.object({
 	TWITCH_CLIENT_ID: text,
 	TWITCH_CLIENT_SECRET: text,
 	// Only seed the token table on first start.
 	TWITCH_ACCESS_TOKEN: text,
 	TWITCH_REFRESH_TOKEN: text,
 	TWITCH_BROADCASTER_ID: text.regex(/^\d+$/, 'must be a numeric Twitch user ID'),
+	// Read by the authorize script only; must be a redirect URL of the Twitch application.
+	TWITCH_REDIRECT_URI: z.url().default('http://localhost:3000'),
 	// false runs everything except the Twitch connection.
 	TWITCH_ENABLED: z
 		.enum(['true', 'false'])
@@ -47,12 +49,17 @@ const schema = z.object({
 	LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal']).default('info'),
 });
 
-export type Config = z.infer<typeof schema>;
+export type Config = z.infer<typeof configSchema>;
 
 export class ConfigError extends Error {}
 
+type Env = Record<string, string | undefined>;
+
 /** Validates the environment. Throws a ConfigError naming every missing or malformed key. */
-export function loadConfig(env: Record<string, string | undefined>): Config {
+export const loadConfig = (env: Env): Config => loadEnv(configSchema, env);
+
+/** As `loadConfig`, for a script that needs only part of the configuration: pass a schema derived from `configSchema`. */
+export function loadEnv<T>(schema: z.ZodType<T>, env: Env): T {
 	// A key left empty in .env is the same as a key left out.
 	const present = Object.fromEntries(Object.entries(env).filter(([, value]) => value?.trim()));
 	const result = schema.safeParse(present);

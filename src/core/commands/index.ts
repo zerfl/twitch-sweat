@@ -15,7 +15,6 @@ import { banCommands, optOutCommands } from './opt-outs-and-bans.ts';
 import type { People } from '../people.ts';
 import type { PersonList } from '../person-list.ts';
 import type { TwitchUsers } from '../ports.ts';
-import type { Mute } from '../mute.ts';
 import { muteCommands } from './mute.ts';
 import type { CommandInvocations } from '../command-invocations.ts';
 
@@ -30,7 +29,6 @@ export interface CommandDeps {
 	bannedGifters: PersonList;
 	twitchUsers: TwitchUsers;
 	people: People;
-	mute: Mute;
 	commandInvocations: CommandInvocations;
 }
 
@@ -53,7 +51,7 @@ export function createChatCommands(deps: CommandDeps): ChatCommandRunner {
 		...banCommands(deps),
 	];
 	commands.push(...themeCommands(deps.settings), ...meaningCommands(deps.meanings));
-	commands.push(...muteCommands(deps.mute));
+	commands.push(...muteCommands(deps.settings));
 	const byName = new Map(commands.map((command) => [command.name, command]));
 
 	return async (message) => {

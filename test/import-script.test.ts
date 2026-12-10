@@ -56,7 +56,15 @@ test('the import script names the environment keys it is missing', async () => {
 	const result = await run([await oldDataDir()], { CLOUDFLARE_API_TOKEN: '', DATABASE_URL: '' });
 
 	expect(result.code).toBe(1);
-	expect(result.stderr).toContain('DATABASE_URL, CLOUDFLARE_API_TOKEN');
+	expect(result.stderr).toContain('DATABASE_URL: missing');
+	expect(result.stderr).toContain('CLOUDFLARE_API_TOKEN: missing');
+});
+
+test('the import script refuses a malformed environment key as the app does', async () => {
+	const result = await run([await oldDataDir()], { TWITCH_BROADCASTER_ID: 'thebroadcaster' });
+
+	expect(result.code).toBe(1);
+	expect(result.stderr).toContain('TWITCH_BROADCASTER_ID: must be a numeric Twitch user ID');
 });
 
 test('the old bot’s files are read under their old names, and a missing one counts as empty', async () => {

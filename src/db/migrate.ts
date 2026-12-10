@@ -5,12 +5,12 @@ import * as m0002 from './migrations/0002_users.ts';
 import * as m0003 from './migrations/0003_twitch_tokens.ts';
 import * as m0004BotAdmins from './migrations/0004_bot_admins.ts';
 import * as m0005Generations from './migrations/0005_generations.ts';
-import * as m0008Meanings from './migrations/0008_meanings.ts';
-import * as m0008Settings from './migrations/0008_settings.ts';
-import * as m0012OptOutsAndBans from './migrations/0012_opt_outs_and_bans.ts';
-import * as m0013AnnouncementsAndMute from './migrations/0013_announcements_and_mute.ts';
-import * as m0014Statistics from './migrations/0014_statistics.ts';
-import * as m0015ReviewFixes from './migrations/0015_review_fixes.ts';
+import * as m0006Meanings from './migrations/0006_meanings.ts';
+import * as m0007Settings from './migrations/0007_settings.ts';
+import * as m0008OptOutsAndBans from './migrations/0008_opt_outs_and_bans.ts';
+import * as m0009Announcements from './migrations/0009_announcements.ts';
+import * as m0010Statistics from './migrations/0010_statistics.ts';
+import * as m0011GenerationOutcome from './migrations/0011_generation_outcome.ts';
 
 // Applied in key order. Never edit a migration that has shipped; add a new one.
 const migrations: Record<string, Migration> = {
@@ -19,12 +19,12 @@ const migrations: Record<string, Migration> = {
 	'0003_twitch_tokens': m0003,
 	'0004_bot_admins': m0004BotAdmins,
 	'0005_generations': m0005Generations,
-	'0008_meanings': m0008Meanings,
-	'0008_settings': m0008Settings,
-	'0012_opt_outs_and_bans': m0012OptOutsAndBans,
-	'0013_announcements_and_mute': m0013AnnouncementsAndMute,
-	'0014_statistics': m0014Statistics,
-	'0015_review_fixes': m0015ReviewFixes,
+	'0006_meanings': m0006Meanings,
+	'0007_settings': m0007Settings,
+	'0008_opt_outs_and_bans': m0008OptOutsAndBans,
+	'0009_announcements': m0009Announcements,
+	'0010_statistics': m0010Statistics,
+	'0011_generation_outcome': m0011GenerationOutcome,
 };
 
 /** Applies pending migrations and returns their names. */

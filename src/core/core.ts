@@ -17,7 +17,6 @@ import {
 	type GenerationService,
 } from './generation/service.ts';
 import { decideTrigger } from './generation/subscription.ts';
-import { createMute } from './mute.ts';
 import { createPeople } from './people.ts';
 import { createPersonList } from './person-list.ts';
 import { createPermissions } from './permissions.ts';
@@ -128,10 +127,8 @@ export function createCore({
 		skippedTriggers,
 		interpretation,
 	});
-	// ticket-11: Mute and the record of Announcements.
-	const mute = createMute(db, ports.clock);
 	const announcements = createAnnouncements(db, ports.clock, logger);
-	const twitchAnnouncer = createTwitchAnnouncer({ chat, mute, announcements });
+	const twitchAnnouncer = createTwitchAnnouncer({ chat, settings, announcements });
 	generations.subscribe(twitchAnnouncer);
 	// ticket-14
 	const commandInvocations = createCommandInvocations(db, ports.clock, logger);
@@ -167,7 +164,6 @@ export function createCore({
 		people,
 		settings,
 		meanings,
-		mute,
 		commandInvocations,
 	});
 	// True for events from another channel in a shared chat session.

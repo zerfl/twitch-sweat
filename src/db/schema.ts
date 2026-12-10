@@ -90,6 +90,8 @@ export interface SettingsTable {
 	singleton: Generated<boolean>;
 	theme: string | null;
 	theme_updated_at: Date | null;
+	muted: Generated<boolean>;
+	muted_updated_at: Date | null;
 }
 
 /** Exactly one of `twitch_user_id` and `name` is set. */
@@ -141,13 +143,6 @@ export interface AnnouncementsTable {
 	created_at: Date;
 }
 
-/** Always exactly one row. */
-export interface MuteTable {
-	singleton: Generated<boolean>;
-	muted: Generated<boolean>;
-	updated_at: Date | null;
-}
-
 // ticket-14
 export interface CommandInvocationsTable {
 	id: GeneratedAlways<number>;
@@ -174,7 +169,6 @@ export interface Database {
 	meanings: MeaningsTable;
 	settings: SettingsTable;
 	announcements: AnnouncementsTable;
-	mute: MuteTable;
 	attempts: AttemptsTable;
 	generations: GenerationsTable;
 	bot_admins: BotAdminsTable;

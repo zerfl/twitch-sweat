@@ -1,6 +1,6 @@
 import { sql, type Kysely } from 'kysely';
 
-// A row names a person by Twitch user ID, or by lowercase login alone when the import could not resolve the name.
+// A row names a person by Twitch user ID, or by lowercase login alone when the name is no Twitch account.
 const personList = (db: Kysely<unknown>, table: string) =>
 	db.schema
 		.createTable(table)
@@ -27,6 +27,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
 		.addColumn('recipient_user_id', 'text', (c) => c.references('users.twitch_user_id'))
 		.addColumn('gifter_user_id', 'text', (c) => c.references('users.twitch_user_id'))
 		.addColumn('requester_user_id', 'text', (c) => c.references('users.twitch_user_id'))
+		.addColumn('community_gift_id', 'text')
 		.addColumn('reason', 'text', (c) => c.notNull())
 		.addColumn('created_at', 'timestamptz', (c) => c.notNull())
 		.execute();

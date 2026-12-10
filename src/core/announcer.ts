@@ -1,23 +1,23 @@
 import type { Announcements } from './announcements.ts';
 import type { ChatOutbox } from './chat-outbox.ts';
-import type { Mute } from './mute.ts';
+import type { Settings } from './settings.ts';
 import type { FinishedGeneration, GenerationListener } from './generation/service.ts';
 import { thankedFor, type SubscriptionTrigger } from './generation/subscription.ts';
 
 export interface TwitchAnnouncerDeps {
 	chat: ChatOutbox;
-	mute: Mute;
+	settings: Settings;
 	announcements: Announcements;
 }
 
 /** Tells Twitch chat how a Generation ended. */
-export function createTwitchAnnouncer({ chat, mute, announcements }: TwitchAnnouncerDeps): GenerationListener {
+export function createTwitchAnnouncer({ chat, settings, announcements }: TwitchAnnouncerDeps): GenerationListener {
 	const say = (generation: FinishedGeneration, text: string) =>
 		chat.send(text, (outcome) => announcements.record(generation.id, 'twitch', outcome));
 
 	// Every Announcement of a subscription-triggered Generation leaves through here; Mute applies here and nowhere else.
 	const announceSubscription = async (generation: FinishedGeneration, text: string) => {
-		if (await mute.isMuted()) await announcements.record(generation.id, 'twitch', 'muted');
+		if (await settings.muted()) await announcements.record(generation.id, 'twitch', 'muted');
 		else await say(generation, text);
 	};
 

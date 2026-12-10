@@ -6,8 +6,9 @@ export async function up(db: Kysely<unknown>): Promise<void> {
 		.addColumn('id', 'bigint', (c) => c.generatedAlwaysAsIdentity().primaryKey())
 		.addColumn('command', 'text', (c) => c.notNull())
 		.addColumn('source', 'text', (c) => c.notNull().check(sql`source in ('twitch', 'discord')`))
-		// Null for the Operator, who has no Twitch identity.
+		// The caller is a Twitch user or, for the Operator, a Discord user.
 		.addColumn('caller_user_id', 'text', (c) => c.references('users.twitch_user_id'))
+		.addColumn('caller_discord_id', 'text')
 		.addColumn('permitted', 'boolean', (c) => c.notNull())
 		.addColumn('created_at', 'timestamptz', (c) => c.notNull())
 		.execute();
