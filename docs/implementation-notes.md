@@ -11,8 +11,8 @@ Working record of the rewrite on branch `rewrite`. Everything an agent needs to 
 
 ## Progress
 
-Merged into `rewrite`: #2, #3, #4, #5, #6, #7, #8, #9, #10, #11, #12, #13.
-In flight when this was last updated: #14, #15.
+Merged into `rewrite`: #2, #3, #4, #5, #6, #7, #8, #9, #10, #11, #12, #13, #15.
+In flight when this was last updated: #14.
 Not started: nothing.
 After all tickets: code review of `rewrite`, fixes, then close the tickets.
 
@@ -196,3 +196,13 @@ Decision (found during research): the WebSocket cursor must not be the Generatio
 - A process stop writes no `disconnected` rows; use `process_runs` for that.
 - #15 (import): imported Generations have no Attempts, so they add to Generation counts, Styles and top Recipients but not to speed, retry rate or tokens. Their `created_at` decides the period they fall in; set it to the upload time. `speed.generationMs` leaves out `source = 'import'`, whose times say nothing about how long the Generation took.
 - Under load the Postgres test container sometimes fails to start ("Port … not bound after 120000ms"); rerun.
+### From ticket 15 (one-time import, branch `ticket-15`)
+
+- How to run it is in `README.md` ("Import the old bot's data"); the layout is in the repo `CLAUDE.md` (`src/scripts/`). Not run against the real Cloudflare account or a real database by the ticket: the first real run is the Operator's, with `--dry-run` first.
+- No migration: the reserved number 0015 is unused. `generations.image_id` is already unique, and the import skips every image whose ID a Generation already holds, so a second run draws no number from `generation_delivery_seq` either.
+- Imported Generations: `source = 'import'`, `status = 'succeeded'`, `created_at` = `completed_at` = Cloudflare upload time, `delivery_seq` drawn in upload order under the Generation service's advisory lock, no Attempts, no `twitch_message_id`, `style` null unless the old bot was given one. `trigger_kind` is `manual` for the old `custom`, and the old words `subscribing` and `gifting` otherwise (the old bot did not record the notice type), or `unknown`: anything grouping by `trigger_kind` (#14) sees these three extra values.
+- Order matters: run the import before the new bot makes its first Sweatling, or the imported ones get higher `delivery_seq` and are listed as newer.
+- Whatever is already in the database wins (existing Theme, Meaning, list rows), which is what makes a second run a no-op; an Opt-out removed in the new bot would be re-added by a later run.
+- Bot Admins: a given name that is no account is reported and skipped (`bot_admins` has no name-only rows; ticket 9's note). Imported rows have `added_by = 'import'` (`BotAdminsTable['added_by']` widened).
+- The Recipient of an imported Sweatling is whoever holds that login today, which may not be who held it then.
+- A dry run still applies pending migrations (the database check); it writes no data.

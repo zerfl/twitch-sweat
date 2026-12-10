@@ -29,8 +29,8 @@ export interface TwitchTokensTable {
 
 export interface BotAdminsTable {
 	twitch_user_id: string;
-	added_by: 'twitch_user' | 'operator';
-	/** Null when the Operator added them. */
+	added_by: 'twitch_user' | 'operator' | 'import';
+	/** Null when the Operator or the import added them. */
 	added_by_user_id: string | null;
 	added_at: Date;
 }

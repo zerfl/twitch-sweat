@@ -16,7 +16,8 @@
 		"format": "prettier --write .",
 		"db:up": "docker compose -f compose.yaml -f compose.dev.yaml up -d --wait postgres",
 		"db:down": "docker compose -f compose.yaml -f compose.dev.yaml stop postgres",
-		"twitch:authorize": "node --env-file-if-exists=.env src/scripts/twitch-authorize.ts"
+		"twitch:authorize": "node --env-file-if-exists=.env src/scripts/twitch-authorize.ts",
+		"import:old-data": "node --env-file-if-exists=.env src/scripts/import.ts"
 	},
 	"license": "ISC",
 	"packageManager": "pnpm@10.15.0",
