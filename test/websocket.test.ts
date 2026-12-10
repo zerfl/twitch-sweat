@@ -52,7 +52,7 @@ test('a connected client is told about each Sweatling as it is made', async () =
 });
 
 test('a failed Generation is not sent', async () => {
-	const app = await bootApp();
+	const app = await bootApp({ maxAttempts: 1 });
 	const client = await app.ws();
 	app.fakes.imageModel.failNext();
 

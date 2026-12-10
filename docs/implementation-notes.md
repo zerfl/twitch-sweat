@@ -11,8 +11,8 @@ Working record of the rewrite on branch `rewrite`. Everything an agent needs to 
 
 ## Progress
 
-Merged into `rewrite`: #2, #3, #4, #6, #7, #8, #9, #11, #12, #13.
-In flight when this was last updated: #5, #10, #14, #15.
+Merged into `rewrite`: #2, #3, #4, #5, #6, #7, #8, #9, #10, #11, #12, #13.
+In flight when this was last updated: #14, #15.
 Not started: nothing.
 After all tickets: code review of `rewrite`, fixes, then close the tickets.
 
@@ -113,8 +113,8 @@ Decision (found during research): the WebSocket cursor must not be the Generatio
 - Core: `src/core/discord.ts` (`createDiscordInterface`) is all Discord behaviour. In: `core.handleDiscordDm({ authorId, text })`. Out: port `ports.discord` with `post(channelId, text)` and `dm(userId, text)`; the core loops over the channels itself, so each channel is one destination. `CoreDeps` gained `discord: { channelIds, operatorId }`.
 - Tests: `await app.discord.dm(OPERATOR_DISCORD_ID, '!cmd …')` (`test/harness/discord.ts`, also `DISCORD_CHANNELS`); sent messages are `app.fakes.discord.posts` (`{ channelId, text }`) and `app.fakes.discord.dms` (`{ userId, text }`); `app.fakes.discord.failNext()` fails one send. `app.fakes.twitchUsers.failNext()` (new) fails one Helix lookup.
 - Every succeeded Generation is posted to every channel, whatever its Trigger and regardless of Mute; failed ones are not posted. A failed send is logged and the other channels still get theirs.
-- #11 (`announcements` table): Discord sends are not recorded yet. The single exit is `postToChannels` in `src/core/discord.ts`; it would need the Generation passed in, since `!announce` uses it too.
-- #7 (Opt-out): `Submission` already has `{ status: 'skipped'; reason: 'opted_out' }`, and `!generateimage` already answers "<name> has opted out of Sweatlings." for it. Return that from `submit` and no Discord change is needed; nothing produces it yet, so it has no test. Add the test with #7.
+- Each Discord Announcement writes one `announcements` row per channel (`destination = 'discord'`, `sent` or `failed`; there is no channel column). `!announce` posts are not Announcements and are not recorded. Tests that read `announcements` must filter by destination (`test/mute.test.ts` now does).
+- Opt-out: `!generateimage` answers "<name> has opted out of Sweatlings." for a `skipped` Submission and carries on with the other names (covered in `test/discord.test.ts`).
 - `!generateimage` replies come from the Generation listener (matched on `trigger.source === 'discord'`), not from state kept by the command, so a Generation resumed after a restart (#5) still answers the Operator, provided the rebuilt Trigger keeps `source: 'discord'`.
 - Deviation from the old bot: `!generateimage` no longer takes the Broadcaster's name as its first word (ADR 0001); every word is a name.
 - Operator replies are private messages to `DISCORD_ADMIN_USER_ID`, not Discord "replies" to the command message.
@@ -142,7 +142,8 @@ Decision (found during research): the WebSocket cursor must not be the Generatio
 - #8: `resume()` takes the Theme from the row and asks `interpretation(subjectName, recipient)` again for the Meaning; keep that signature or adjust the call.
 - #7: resume does not re-check Opt-outs; a Generation accepted before the Opt-out is still made.
 - #10: `generations.submit` rejects with `RecipientLookupError` (exported from `service.ts`, has `subjectName`) when Helix fails; catch it and DM a reply, as `commands/aisweatling.ts` does for chat. Admin commands (`!addadmin`, `!deladmin`) still give no reply on a Helix failure.
-- On a Retry the core strips the Subject Name (whole word, any case, with surrounding double quotes) from the text model's answer before the image call; the stored `attempts.prompt` is the stripped one. A name that is also an ordinary word (e.g. "Blue") is stripped too.
+- A Retry differs only in the text model's instructions. The answer is passed to the image model and stored in `attempts.prompt` exactly as written; nothing strips or rewrites it. (An earlier version stripped the name; that was removed as contrary to the spec.)
+- `resume()` re-checks the Opt-out and marks the Generation failed if the Recipient opted out while it was pending.
 - Upload tries within an Attempt are immediate (no delay between them).
 - In-flight Generations are still not awaited at shutdown; in production they stay pending and are resumed. In a test, `app.restart()` while one is in flight would run it twice.
 - Under heavy machine load (several suites at once) unrelated tests hit the 20 s timeout or the Postgres container health check; rerun before suspecting the code.

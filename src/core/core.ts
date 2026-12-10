@@ -7,6 +7,7 @@ import { createAnnouncements } from './announcements.ts';
 import { createBotAdmins } from './bot-admins.ts';
 import { createChatOutbox } from './chat-outbox.ts';
 import { createChatCommands } from './commands/index.ts';
+import { createDiscordInterface, type DiscordDm } from './discord.ts';
 import { createInterpretation } from './generation/interpretation.ts';
 import { createGenerationService, type GenerationService } from './generation/service.ts';
 import { decideTrigger } from './generation/subscription.ts';
@@ -32,6 +33,14 @@ export interface CoreDeps {
 	broadcasterId: string;
 	/** `OPENAI_IMAGES_PER_MINUTE`. */
 	imagesPerMinute: number;
+	discord: {
+		/** `DISCORD_CHANNELS`: where Announcements are posted. */
+		channelIds: string[];
+		/** `DISCORD_ADMIN_USER_ID`: the Operator's Discord user ID. */
+		operatorId: string;
+	};
+	/** `MAX_RETRIES`: Attempts per Generation, the first included. */
+	maxAttempts: number;
 	/** Most Sweatlings replayed to one reconnecting WebSocket client. Default 100. */
 	replayLimit?: number;
 }
@@ -51,6 +60,8 @@ export interface Core {
 	handleChatMessage(message: ChatMessage): Promise<void>;
 	/** A subscription notice in the Broadcaster's chat. */
 	handleChatNotice(notice: TwitchNotice): Promise<void>;
+	/** A private message sent to the bot on Discord. */
+	handleDiscordDm(dm: DiscordDm): Promise<void>;
 	/** Where the Twitch adapter keeps the bot's token. Usable once started. */
 	twitchTokens: TwitchTokenStore;
 	/** Submit a Trigger; subscribe to Generations that end. */
@@ -61,7 +72,16 @@ export interface Core {
 	sweatlings: SweatlingReader;
 }
 
-export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, replayLimit = 100 }: CoreDeps): Core {
+export function createCore({
+	db,
+	ports,
+	logger,
+	broadcasterId,
+	imagesPerMinute,
+	discord,
+	maxAttempts,
+	replayLimit = 100,
+}: CoreDeps): Core {
 	const chat = createChatOutbox(ports.twitchChat, ports.clock, logger);
 	const people = createPeople(db, ports.clock);
 	const botAdmins = createBotAdmins({ db, clock: ports.clock, twitchUsers: ports.twitchUsers, people, broadcasterId });
@@ -79,6 +99,7 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, 
 		people,
 		logger,
 		imagesPerMinute,
+		maxAttempts,
 		optOuts,
 		skippedTriggers,
 		interpretation,
@@ -87,6 +108,15 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, 
 	const mute = createMute(db, ports.clock);
 	const announcements = createAnnouncements(db, ports.clock);
 	generations.subscribe(createTwitchAnnouncer({ chat, mute, announcements }));
+	const discordInterface = createDiscordInterface({
+		discord: ports.discord,
+		...discord,
+		generations,
+		botAdmins,
+		announcements,
+		logger,
+	});
+	generations.subscribe(discordInterface.announce);
 	const sweatlingFeed = createSweatlingFeed({ db, imageHost: ports.imageHost, replayLimit });
 	generations.subscribe(({ result }) => (result.status === 'succeeded' ? sweatlingFeed.push() : undefined));
 	const runChatCommand = createChatCommands({
@@ -115,6 +145,7 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, 
 			const applied = await migrateToLatest(db);
 			logger.info({ applied }, 'migrations up to date');
 			run = await startProcessRun(db, ports.clock, logger);
+			await generations.resume();
 		},
 		async stop() {
 			generations.stop();
@@ -135,6 +166,7 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, 
 			const reply = await runChatCommand(message);
 			if (reply !== undefined) await chat.send(reply);
 		},
+		handleDiscordDm: discordInterface.handleDm,
 		async handleChatNotice(notice) {
 			if (isForeign(notice)) return;
 			const seen = notice.chatter ? [notice.chatter] : [];

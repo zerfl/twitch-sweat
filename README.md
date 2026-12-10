@@ -113,4 +113,4 @@ pnpm dev         # runs src/main.ts with .env
 
 `DATABASE_URL` in `.env` names the host the app reaches Postgres on: `localhost` when running on the host like this, `postgres` when the app runs inside the stack.
 
-`TWITCH_ENABLED=false` runs the app without connecting to Twitch.
+`TWITCH_ENABLED=false` runs the app without connecting to Twitch, `DISCORD_ENABLED=false` without connecting to Discord.

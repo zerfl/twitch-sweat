@@ -162,7 +162,7 @@ test('the Generation is recorded as pending before any work starts', async () =>
 });
 
 test('when the image model fails the Generation fails and the requester is told', async () => {
-	const app = await bootApp();
+	const app = await bootApp({ maxAttempts: 1 });
 	app.fakes.imageModel.failNext(new Error('moderation_blocked: no'));
 
 	await app.twitch.say(BROADCASTER, '!aisweatling Bob');
@@ -204,7 +204,10 @@ test('delivery sequence numbers follow the order Generations succeed in', async 
 
 	await app.twitch.say(BROADCASTER, '!aisweatling first');
 	await app.twitch.say(BROADCASTER, '!aisweatling second');
-	await expect.poll(() => app.fakes.imageHost.uploads.length).toBe(1);
+	// Uploaded is not yet succeeded: releasing the first before the second has its number would be a race.
+	await expect
+		.poll(() => app.db.selectFrom('generations').select('subject_name').where('status', '=', 'succeeded').execute())
+		.toEqual([{ subject_name: 'second' }]);
 	slow.release();
 	await app.idle();
 
@@ -224,4 +227,18 @@ test('!aisweatling from someone who is not a Bot Admin, or without a name, does 
 
 	expect(app.fakes.twitchChat.sent).toEqual([]);
 	expect(await app.db.selectFrom('generations').selectAll().execute()).toEqual([]);
+});
+
+test('when Twitch cannot be asked whose name it is, the requester is told and no Generation is made', async () => {
+	const app = await bootApp();
+	app.fakes.twitchUsers.failNext();
+
+	await app.twitch.say(BROADCASTER, '!aisweatling Bob');
+	await app.idle();
+
+	expect(app.fakes.twitchChat.sent).toEqual([
+		"Sorry, TheBroadcaster, I couldn't check Bob with Twitch just now. Please try again.",
+	]);
+	expect(await app.db.selectFrom('generations').selectAll().execute()).toEqual([]);
+	expect(app.fakes.textModel.requests).toEqual([]);
 });

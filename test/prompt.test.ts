@@ -20,6 +20,23 @@ test('a Meaning is passed along with the name', () => {
 	expect(input).toBe('Name: xqzt\nWhat the name means: short for exquisite');
 });
 
+test('a Retry still passes the name and Meaning for interpretation but forbids writing the name', () => {
+	const { instructions, input } = buildPrompt({
+		subjectName: 'xqzt',
+		meaning: 'short for exquisite',
+		theme: 'Halloween',
+		style,
+		retry: true,
+	});
+
+	expect(input).toBe('Name: xqzt\nWhat the name means: short for exquisite');
+	expect(instructions).toContain('The name must not appear anywhere in your prompt');
+	expect(instructions).not.toContain('The name must be visible in the image as lettering');
+	expect(instructions).not.toContain('write the name verbatim');
+	expect(instructions).toContain('charcoal drawing');
+	expect(instructions).toContain('# Theme: Halloween');
+});
+
 test('a Theme gets its own section', () => {
 	const { instructions } = buildPrompt({ subjectName: 'Bob', theme: 'Halloween', style });
 
