@@ -12,6 +12,8 @@ export interface SubscriptionTrigger {
 	gifter: TwitchUser | null;
 	/** Links a `sub_gift` to the `community_sub_gift` it is part of. */
 	communityGiftId: string | null;
+	/** How many subs a `community_sub_gift` gave away. */
+	giftTotal: number | null;
 	subTier: SubTier | null;
 	months: number | null;
 }
@@ -37,6 +39,7 @@ export type TriggerDecision =
 			/** Who the Sweatling would have been for, and who paid for the gift. */
 			recipient: TwitchUser | null;
 			gifter: TwitchUser | null;
+			communityGiftId: string | null;
 	  };
 
 /**
@@ -50,6 +53,7 @@ export function decideTrigger(notice: TwitchNotice, facts: TriggerFacts): Trigge
 		reason,
 		recipient: notice.type === 'sub_gift' ? notice.recipient : notice.chatter,
 		gifter: notice.type === 'sub_gift' ? notice.chatter : null,
+		communityGiftId: 'communityGiftId' in notice ? notice.communityGiftId : null,
 	});
 	const generate = (
 		details: Pick<SubscriptionTrigger, 'recipient'> & Partial<SubscriptionTrigger>,
@@ -61,6 +65,7 @@ export function decideTrigger(notice: TwitchNotice, facts: TriggerFacts): Trigge
 			messageId: notice.messageId,
 			gifter: null,
 			communityGiftId: null,
+			giftTotal: null,
 			subTier: null,
 			months: null,
 			...details,
@@ -95,6 +100,7 @@ export function decideTrigger(notice: TwitchNotice, facts: TriggerFacts): Trigge
 				gifter: chatter,
 				communityGiftId: notice.communityGiftId,
 				subTier: notice.tier,
+				months: notice.months,
 			});
 		case 'community_sub_gift':
 			if (facts.chatterBanned) return skip('banned_gifter');
@@ -103,6 +109,7 @@ export function decideTrigger(notice: TwitchNotice, facts: TriggerFacts): Trigge
 				recipient: chatter,
 				gifter: chatter,
 				communityGiftId: notice.communityGiftId,
+				giftTotal: notice.total,
 				subTier: notice.tier,
 			});
 	}

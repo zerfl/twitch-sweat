@@ -85,8 +85,10 @@ export interface Summary {
 	styles: { style: string; count: number }[];
 	/** By Sweatlings received. */
 	topRecipients: { user: Person; sweatlings: number }[];
-	/** By gifted subs that led to a Generation for someone else. */
+	/** By subs gifted: the size of each mass gift plus single gifts, whether or not the recipient got a Sweatling. */
 	topGifters: { user: Person; gifts: number }[];
+	/** Subs gifted by Gifters Twitch does not name, counted the same way. */
+	anonymousGifts: number;
 	announcements: { destination: string; sent: number; muted: number; failed: number }[];
 	commands: { command: string; permitted: number; denied: number }[];
 }
@@ -100,7 +102,7 @@ export interface PersonStatistics {
 	firstSweatlingAt: string | null;
 	lastSweatlingAt: string | null;
 	styles: Summary['styles'];
-	/** Gifted subs of theirs that led to a Generation for someone else. */
+	/** Subs they gifted, counted as for `topGifters`. */
 	giftsGiven: number;
 	/** Triggers that would have made them a Sweatling. */
 	skippedTriggers: Summary['skippedTriggers'];
@@ -297,6 +299,49 @@ export function createStatistics(db: Db, clock: Clock): Statistics {
 		return rows.map((row) => ({ user: person(row), count: row.count }));
 	}
 
+	/**
+	 * One row per gift with its Gifter (null: anonymous) and how many subs it gave. A mass gift counts its size; its
+	 * single `sub_gift`s count only when the mass gift's own Trigger left no Generation to take the size from.
+	 */
+	const giftedSubs = (within: Within) => sql`
+		with mass as (
+			select g.gifter_user_id, g.community_gift_id, g.gift_total
+			from generations g
+			where g.trigger_kind = 'community_sub_gift' and g.gift_total is not null and ${within('g.created_at')}
+		), single as (
+			select g.gifter_user_id, g.community_gift_id from generations g
+			where g.trigger_kind = 'sub_gift' and g.status <> 'skipped' and ${within('g.created_at')}
+			union all
+			select s.gifter_user_id, s.community_gift_id from skipped_triggers s
+			where s.trigger_kind = 'sub_gift' and ${within('s.created_at')}
+		)
+		select gifter_user_id, gift_total as subs from mass
+		union all
+		select gifter_user_id, 1 as subs from single
+		where not exists (select from mass where mass.community_gift_id = single.community_gift_id)
+	`;
+
+	async function topGifters(within: Within, top: number): Promise<Summary['topGifters']> {
+		const { rows } = await sql<{ twitch_user_id: string; login: string; display_name: string; gifts: number }>`
+			select u.twitch_user_id, u.login, u.display_name, sum(gifted.subs)::int as gifts
+			from (${giftedSubs(within)}) gifted join users u on u.twitch_user_id = gifted.gifter_user_id
+			group by u.twitch_user_id
+			order by gifts desc, u.login
+			limit ${top}
+		`.execute(db);
+		return rows.map((row) => ({ user: person(row), gifts: row.gifts }));
+	}
+
+	/** Subs gifted by one Gifter; by anonymous ones when `gifterId` is null. */
+	async function giftsBy(within: Within, gifterId: string | null): Promise<number> {
+		const { rows } = await sql<{ gifts: number }>`
+			select coalesce(sum(gifted.subs), 0)::int as gifts
+			from (${giftedSubs(within)}) gifted
+			where gifted.gifter_user_id is not distinct from ${gifterId}
+		`.execute(db);
+		return rows[0]?.gifts ?? 0;
+	}
+
 	async function skippedTriggers(within: Within, only = everything): Promise<Summary['skippedTriggers']> {
 		const { rows } = await sql<{ reason: string; count: number }>`
 			select reason, count(*)::int as count
@@ -346,7 +391,7 @@ export function createStatistics(db: Db, clock: Clock): Statistics {
 			const period: Period = { from: request.from, to: request.to ?? clock.now() };
 			const within = periodFilter(period);
 			const asRecipient = sql`g.recipient_user_id = ${id}`;
-			const [received, span, gifts] = await Promise.all([
+			const [received, span, giftsGiven] = await Promise.all([
 				generations(within, asRecipient),
 				sql<{ first: Date | null; last: Date | null }>`
 					select min(coalesce(g.completed_at, g.created_at)) as first,
@@ -354,10 +399,7 @@ export function createStatistics(db: Db, clock: Clock): Statistics {
 					from generations g
 					where g.status = 'succeeded' and ${asRecipient} and ${within('g.created_at')}
 				`.execute(db),
-				sql<{ count: number }>`
-					select count(*)::int as count from generations g
-					where g.trigger_kind = 'sub_gift' and g.gifter_user_id = ${id} and ${within('g.created_at')}
-				`.execute(db),
+				giftsBy(within, id),
 			]);
 			return {
 				period: { from: period.from?.toISOString() ?? null, to: period.to.toISOString() },
@@ -366,7 +408,7 @@ export function createStatistics(db: Db, clock: Clock): Statistics {
 				firstSweatlingAt: span.rows[0]?.first?.toISOString() ?? null,
 				lastSweatlingAt: span.rows[0]?.last?.toISOString() ?? null,
 				styles: await styles(within, asRecipient),
-				giftsGiven: gifts.rows[0]?.count ?? 0,
+				giftsGiven,
 				skippedTriggers: await skippedTriggers(within, sql`s.recipient_user_id = ${id}`),
 				commands: await commands(within, sql`c.caller_user_id = ${id}`),
 			};
@@ -374,14 +416,15 @@ export function createStatistics(db: Db, clock: Clock): Statistics {
 		async summary({ top, ...request }) {
 			const period: Period = { from: request.from, to: request.to ?? clock.now() };
 			const within = periodFilter(period);
-			const [up, made, ran, textTokens, imageTokens, recipients, gifters] = await Promise.all([
+			const [up, made, ran, textTokens, imageTokens, recipients, gifters, anonymousGifts] = await Promise.all([
 				uptime(period),
 				generations(within),
 				attempts(within),
 				tokens(within, 'text'),
 				tokens(within, 'image'),
 				ranking(within, 'g.recipient_user_id', sql`g.status = 'succeeded'`, top),
-				ranking(within, 'g.gifter_user_id', sql`g.trigger_kind = 'sub_gift'`, top),
+				topGifters(within, top),
+				giftsBy(within, null),
 			]);
 			return {
 				period: { from: period.from?.toISOString() ?? null, to: period.to.toISOString() },
@@ -393,7 +436,8 @@ export function createStatistics(db: Db, clock: Clock): Statistics {
 				tokens: { text: textTokens, image: imageTokens },
 				styles: await styles(within),
 				topRecipients: recipients.map(({ user, count }) => ({ user, sweatlings: count })),
-				topGifters: gifters.map(({ user, count }) => ({ user, gifts: count })),
+				topGifters: gifters,
+				anonymousGifts,
 				announcements: await announcements(within),
 				commands: await commands(within),
 			};

@@ -7,8 +7,10 @@ export interface CommandInvocation {
 	/** Lowercase, without the `!`. */
 	command: string;
 	source: CommandInvocationsTable['source'];
-	/** Twitch user ID of who ran it, already in `users`; null for the Operator. */
+	/** Twitch user ID of who typed it in chat, already in `users`. */
 	callerUserId: string | null;
+	/** Discord user ID of who sent it privately. */
+	callerDiscordId: string | null;
 	permitted: boolean;
 }
 
@@ -20,11 +22,18 @@ export interface CommandInvocations {
 
 export function createCommandInvocations(db: Db, clock: Clock, logger: Logger): CommandInvocations {
 	return {
-		async record({ command, source, callerUserId, permitted }) {
+		async record({ command, source, callerUserId, callerDiscordId, permitted }) {
 			try {
 				await db
 					.insertInto('command_invocations')
-					.values({ command, source, caller_user_id: callerUserId, permitted, created_at: clock.now() })
+					.values({
+						command,
+						source,
+						caller_user_id: callerUserId,
+						caller_discord_id: callerDiscordId,
+						permitted,
+						created_at: clock.now(),
+					})
 					.execute();
 			} catch (err) {
 				logger.error({ err, command }, 'command use not recorded');

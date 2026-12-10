@@ -58,7 +58,11 @@ let nextMessageId = 1;
 const messageId = () => `msg-${nextMessageId++}`;
 
 type Envelope = 'messageId' | 'sourceBroadcasterId';
-type WithOptionalEnvelope<N> = N extends unknown ? Omit<N, Envelope> & Partial<Pick<TwitchNotice, Envelope>> : never;
+// `months` of a gifted sub defaults to 1.
+type Optional<N> = N extends { type: 'sub_gift' } ? Envelope | 'months' : Envelope;
+type WithOptionalEnvelope<N> = N extends unknown
+	? Omit<N, Optional<N>> & Partial<Pick<N, Optional<N> & keyof N>>
+	: never;
 export type NoticeInput = WithOptionalEnvelope<TwitchNotice>;
 
 /** Plays Twitch: delivers chat messages and notices to the core the way the EventSub adapter does. */
@@ -79,6 +83,11 @@ export function createFakeTwitch(core: () => Core): FakeTwitch {
 				text,
 			}),
 		notice: (notice) =>
-			core().handleChatNotice({ messageId: messageId(), sourceBroadcasterId: null, ...notice } as TwitchNotice),
+			core().handleChatNotice({
+				messageId: messageId(),
+				sourceBroadcasterId: null,
+				...(notice.type === 'sub_gift' ? { months: 1 } : {}),
+				...notice,
+			} as TwitchNotice),
 	};
 }

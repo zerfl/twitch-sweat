@@ -45,6 +45,8 @@ export interface GenerationsTable {
 	requester_user_id: string | null;
 	gifter_user_id: string | null;
 	community_gift_id: string | null;
+	/** How many subs a mass gift (`community_sub_gift`) gave away. */
+	gift_total: number | null;
 	sub_tier: string | null;
 	months: number | null;
 	/** The Meaning and Theme in force when the Generation was created; every Attempt uses these. */
@@ -123,6 +125,7 @@ export interface SkippedTriggersTable {
 	subject_name: string | null;
 	recipient_user_id: string | null;
 	gifter_user_id: string | null;
+	community_gift_id: string | null;
 	requester_user_id: string | null;
 	reason: 'opted_out' | 'banned_gifter' | 'anonymous_gifter' | 'anonymous_chatter';
 	created_at: Date;
@@ -151,8 +154,10 @@ export interface CommandInvocationsTable {
 	/** Lowercase, without the `!`. */
 	command: string;
 	source: 'twitch' | 'discord';
-	/** Null for the Operator. */
+	/** Twitch user ID; null for commands sent over Discord. */
 	caller_user_id: string | null;
+	/** Discord user ID; null for commands typed in Twitch chat. */
+	caller_discord_id: string | null;
 	permitted: boolean;
 	created_at: Date;
 }

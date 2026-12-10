@@ -143,6 +143,7 @@ function toNotice(event: NotificationEvent): TwitchNotice | undefined {
 				tier: event.tier,
 				recipient: { id: event.recipientId, login: event.recipientName, displayName: event.recipientDisplayName },
 				communityGiftId: event.communityGiftId,
+				months: event.durationMonths,
 			};
 		case 'community_sub_gift':
 			return {

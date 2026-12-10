@@ -65,6 +65,7 @@ export function createChatCommands(deps: CommandDeps): ChatCommandRunner {
 			command: command.name,
 			source: 'twitch',
 			callerUserId: message.chatter.id,
+			callerDiscordId: null,
 			permitted,
 		});
 		if (!permitted) return undefined;

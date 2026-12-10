@@ -150,6 +150,7 @@ export function createDiscordInterface({
 					command: name.slice(1),
 					source: 'discord',
 					callerUserId: null,
+					callerDiscordId: authorId,
 					permitted: authorId === operatorId,
 				});
 			}

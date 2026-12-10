@@ -271,6 +271,7 @@ export function createCore({
 					subject_name: decision.recipient?.displayName ?? null,
 					recipient_user_id: decision.recipient?.id ?? null,
 					gifter_user_id: decision.gifter?.id ?? null,
+					community_gift_id: decision.communityGiftId,
 					reason: decision.reason,
 				});
 				return;

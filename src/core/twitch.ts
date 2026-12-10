@@ -30,12 +30,18 @@ interface NoticeBase extends Envelope {
 
 /**
  * A `channel.chat.notification` the bot cares about. For gifts the chatter is the Gifter.
- * `months` is the length bought for a `sub` and the cumulative total for a `resub`.
+ * `months` is the length bought for a `sub` or gifted with a `sub_gift`, and the cumulative total for a `resub`.
  */
 export type TwitchNotice =
 	| (NoticeBase & { type: 'sub'; tier: SubTier; isPrime: boolean; months: number })
 	| (NoticeBase & { type: 'resub'; tier: SubTier; isPrime: boolean; months: number })
-	| (NoticeBase & { type: 'sub_gift'; tier: SubTier; recipient: TwitchUser; communityGiftId: string | null })
+	| (NoticeBase & {
+			type: 'sub_gift';
+			tier: SubTier;
+			recipient: TwitchUser;
+			communityGiftId: string | null;
+			months: number;
+	  })
 	| (NoticeBase & { type: 'community_sub_gift'; tier: SubTier; communityGiftId: string; total: number })
 	| (NoticeBase & { type: 'gift_paid_upgrade' })
 	| (NoticeBase & { type: 'prime_paid_upgrade'; tier: SubTier })

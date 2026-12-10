@@ -161,6 +161,7 @@ function restoreTrigger(
 		recipient: users.recipient,
 		gifter: users.gifter,
 		communityGiftId: row.community_gift_id,
+		giftTotal: row.gift_total,
 		subTier: row.sub_tier as SubscriptionTrigger['subTier'],
 		months: row.months,
 	};
@@ -352,6 +353,7 @@ export function createGenerationService({
 			subject_name: subjectName,
 			recipient_user_id: recipient?.id ?? null,
 			gifter_user_id: trigger.kind === 'manual' ? null : (trigger.gifter?.id ?? null),
+			community_gift_id: trigger.kind === 'manual' ? null : trigger.communityGiftId,
 			requester_user_id: trigger.kind === 'manual' ? (trigger.requester?.id ?? null) : null,
 			reason,
 		});
@@ -438,6 +440,7 @@ export function createGenerationService({
 			twitch_message_id: trigger.messageId,
 			gifter_user_id: trigger.gifter?.id ?? null,
 			community_gift_id: trigger.communityGiftId,
+			gift_total: trigger.giftTotal,
 			sub_tier: trigger.subTier,
 			months: trigger.months,
 		},

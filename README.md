@@ -97,6 +97,7 @@ A Sweatling:
 		{ "user": { "id": "2001", "login": "cheese_wizard", "displayName": "Cheese_Wizard" }, "sweatlings": 5 }
 	],
 	"topGifters": [{ "user": { "id": "3001", "login": "generous", "displayName": "Generous" }, "gifts": 40 }],
+	"anonymousGifts": 12,
 	"announcements": [{ "destination": "twitch", "sent": 100, "muted": 12, "failed": 1 }],
 	"commands": [{ "command": "aisweatling", "permitted": 14, "denied": 3 }]
 }
@@ -106,7 +107,7 @@ A Sweatling:
 - Generations, and the Attempts, speed, tokens and Styles that belong to them, are counted in the period the Generation was created in. Skipped Triggers, Announcements and commands are counted by their own time.
 - `retryRate`: the share of the Generations that ran at all which needed more than one Attempt. `retries` counts the Attempts after the first.
 - `speed`: milliseconds; each stage over every Attempt that reached it, `generationMs` from Trigger to success or final failure. `avg`, `p50` and `p95` are `null` when `count` is 0.
-- `topRecipients` ranks by Sweatlings received (succeeded Generations); `topGifters` by gifted subs that led to a Generation for the person gifted. A mass gift counts once per gifted sub.
+- `topRecipients` ranks by Sweatlings received (succeeded Generations); `topGifters` by subs gifted: the size of each mass gift plus every single gifted sub, whether or not its recipient got a Sweatling (opted out, Banned Gifter). `anonymousGifts` is the same count for Gifters Twitch does not name.
 
 `GET /users/:idOrLogin/stats` (`:idOrLogin` as for Sweatlings, but a name that never was a Twitch account is 404):
 

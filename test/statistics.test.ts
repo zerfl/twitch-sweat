@@ -22,6 +22,7 @@ test('every command use is recorded with command, caller, time and whether it wa
 			command: 'ping',
 			source: 'twitch',
 			caller_user_id: '1000',
+			caller_discord_id: null,
 			permitted: true,
 			created_at: new Date('2026-01-01T00:00:00.000Z'),
 		},
@@ -30,6 +31,7 @@ test('every command use is recorded with command, caller, time and whether it wa
 			command: 'ping',
 			source: 'twitch',
 			caller_user_id: '2001',
+			caller_discord_id: null,
 			permitted: false,
 			created_at: new Date('2026-01-01T00:00:05.000Z'),
 		},
@@ -38,6 +40,7 @@ test('every command use is recorded with command, caller, time and whether it wa
 			command: 'myai',
 			source: 'twitch',
 			caller_user_id: '2001',
+			caller_discord_id: null,
 			permitted: true,
 			created_at: new Date('2026-01-01T00:00:05.000Z'),
 		},
@@ -54,12 +57,24 @@ test("the Operator's Discord commands are recorded, and a stranger's as not perm
 
 	const rows = await app.db
 		.selectFrom('command_invocations')
-		.select(['command', 'source', 'caller_user_id', 'permitted'])
+		.select(['command', 'source', 'caller_user_id', 'caller_discord_id', 'permitted'])
 		.orderBy('id')
 		.execute();
 	expect(rows).toEqual([
-		{ command: 'announce', source: 'discord', caller_user_id: null, permitted: true },
-		{ command: 'addadmin', source: 'discord', caller_user_id: null, permitted: false },
+		{
+			command: 'announce',
+			source: 'discord',
+			caller_user_id: null,
+			caller_discord_id: OPERATOR_DISCORD_ID,
+			permitted: true,
+		},
+		{
+			command: 'addadmin',
+			source: 'discord',
+			caller_user_id: null,
+			caller_discord_id: '900000000000000777',
+			permitted: false,
+		},
 	]);
 });
 
@@ -394,6 +409,7 @@ test('the summary reports Style usage, top Recipients, top Gifters and command u
 		{ user: bert, sweatlings: 1 },
 	]);
 	expect(summary.topGifters).toEqual([{ user: gifter, gifts: 2 }]);
+	expect(summary.anonymousGifts).toBe(1);
 	expect(summary.commands).toEqual([
 		{ command: 'ping', permitted: 2, denied: 1 },
 		{ command: 'myai', permitted: 1, denied: 0 },
@@ -432,6 +448,7 @@ test('the summary of a period with nothing in it is all zeroes', async () => {
 		styles: [],
 		topRecipients: [],
 		topGifters: [],
+		anonymousGifts: 0,
 		announcements: [],
 		commands: [],
 	});
@@ -526,4 +543,94 @@ test('Twitch and Discord connects and disconnects are recorded', async () => {
 			created_at: new Date('2026-01-01T00:01:00.000Z'),
 		},
 	]);
+});
+
+const carl = { id: '2004', login: 'carl', displayName: 'Carl' };
+const small = { id: '3002', login: 'small_spender', displayName: 'Small_Spender' };
+
+test('top Gifters counts the subs actually gifted: mass-gift sizes plus single gifts, skipped recipients included, anonymous gifts apart', async () => {
+	const app = await bootApp();
+	const gift = (chatter: typeof gifter | null, recipient: typeof anna, communityGiftId: string | null) =>
+		app.twitch.notice({ type: 'sub_gift', chatter, tier: '1000', recipient, communityGiftId, months: 3 });
+	await app.twitch.say(carl, '!noai');
+
+	// Generous: a mass gift of 5, of which the bot sees 3 recipients (one opted out), then 2 single gifts.
+	await app.twitch.notice({
+		type: 'community_sub_gift',
+		chatter: gifter,
+		tier: '1000',
+		communityGiftId: 'mass-1',
+		total: 5,
+	});
+	for (const recipient of [anna, bert, carl]) await gift(gifter, recipient, 'mass-1');
+	await gift(gifter, anna, null);
+	await gift(gifter, carl, null);
+	// Small_Spender: 1 single gift.
+	await gift(small, bert, null);
+	// Anonymous: a mass gift of 3 with its 3 gifts, then 1 single gift.
+	await app.twitch.notice({
+		type: 'community_sub_gift',
+		chatter: null,
+		tier: '1000',
+		communityGiftId: 'mass-2',
+		total: 3,
+	});
+	for (const recipient of [anna, bert, carl]) await gift(null, recipient, 'mass-2');
+	await gift(null, anna, null);
+	await app.idle();
+	await app.fakes.clock.advance(1);
+
+	const summary = await json(await app.get('/stats'));
+	expect(summary.topGifters).toEqual([
+		{ user: gifter, gifts: 7 },
+		{ user: small, gifts: 1 },
+	]);
+	expect(summary.anonymousGifts).toBe(4);
+	expect((await json(await app.get('/users/generous/stats'))).giftsGiven).toBe(7);
+	expect((await json(await app.get('/users/carl/stats'))).giftsGiven).toBe(0);
+
+	const stored = await app.db
+		.selectFrom('generations')
+		.select(['trigger_kind', 'gifter_user_id', 'gift_total', 'months'])
+		.where('community_gift_id', '=', 'mass-1')
+		.orderBy('id')
+		.execute();
+	expect(stored).toEqual([
+		{ trigger_kind: 'community_sub_gift', gifter_user_id: gifter.id, gift_total: 5, months: null },
+		{ trigger_kind: 'sub_gift', gifter_user_id: gifter.id, gift_total: null, months: 3 },
+		{ trigger_kind: 'sub_gift', gifter_user_id: gifter.id, gift_total: null, months: 3 },
+	]);
+	const skips = await app.db
+		.selectFrom('skipped_triggers')
+		.select(['recipient_user_id', 'community_gift_id', 'reason'])
+		.where('community_gift_id', 'is not', null)
+		.orderBy('id')
+		.execute();
+	expect(skips).toEqual([
+		{ recipient_user_id: carl.id, community_gift_id: 'mass-1', reason: 'opted_out' },
+		{ recipient_user_id: anna.id, community_gift_id: 'mass-2', reason: 'anonymous_gifter' },
+		{ recipient_user_id: bert.id, community_gift_id: 'mass-2', reason: 'anonymous_gifter' },
+		{ recipient_user_id: carl.id, community_gift_id: 'mass-2', reason: 'anonymous_gifter' },
+	]);
+});
+
+test('a mass gift whose own Trigger was skipped is counted by the gifts seen from it', async () => {
+	const app = await bootApp();
+	app.fakes.twitchUsers.add(gifter);
+	await app.twitch.say(BROADCASTER, '!bangifter generous');
+	await app.twitch.notice({
+		type: 'community_sub_gift',
+		chatter: gifter,
+		tier: '1000',
+		communityGiftId: 'mass-1',
+		total: 2,
+	});
+	for (const recipient of [anna, bert]) {
+		await app.twitch.notice({ type: 'sub_gift', chatter: gifter, tier: '1000', recipient, communityGiftId: 'mass-1' });
+	}
+	await app.fakes.clock.advance(1);
+
+	const summary = await json(await app.get('/stats'));
+
+	expect(summary.topGifters).toEqual([{ user: gifter, gifts: 2 }]);
 });
