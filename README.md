@@ -5,7 +5,7 @@ Rewards Twitch subscription activity in one channel with a generated avatar. Voc
 ## Run
 
 ```sh
-cp .env.template .env   # fill it in; the app names any key it rejects
+cp .env.template .env   # fill it in, with host `postgres` in DATABASE_URL
 docker compose up -d --build
 curl localhost:3000/health
 ```
