@@ -1,5 +1,5 @@
 import type { PeriodRequest } from '../../core/statistics.ts';
-import { badRequest, type Reply, type Route } from './route.ts';
+import { badRequest, notFound, type Reply, type Route } from './route.ts';
 
 const DEFAULT_TOP = 10;
 const MAX_TOP = 100;
@@ -36,6 +36,15 @@ export const statsRoutes: Route[] = [
 				return badRequest(`top must be a number from 1 to ${MAX_TOP}`);
 			}
 			return { status: 200, body: await core.statistics.summary({ ...period, top: Number(top) }) };
+		},
+	},
+	{
+		path: '/users/:idOrLogin/stats',
+		handler: async (core, { params, query }) => {
+			const period = periodRequest(query);
+			if ('status' in period) return period;
+			const stats = await core.statistics.forPerson(params.idOrLogin!, period);
+			return stats ? { status: 200, body: stats } : notFound;
 		},
 	},
 ];

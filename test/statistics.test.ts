@@ -437,6 +437,75 @@ test('the summary of a period with nothing in it is all zeroes', async () => {
 	});
 });
 
+test("a person's statistics are served by user ID or login for a period", async () => {
+	const app = await bootApp();
+	await seedDay(app);
+	await app.twitch.say(bert, '!myai');
+	await app.twitch.say(bert, '!ping');
+
+	const res = await app.get(`/users/BERT/stats?${DAY}`);
+
+	expect(res.status).toBe(200);
+	const stats = await json(res);
+	expect(stats).toEqual({
+		period: { from: '2026-01-01T00:00:00.000Z', to: '2026-01-02T00:00:00.000Z' },
+		user: bert,
+		received: {
+			total: 2,
+			byOutcome: { succeeded: 1, failed: 1, pending: 0 },
+			byTriggerKind: [
+				{ triggerKind: 'manual', succeeded: 1, failed: 0, pending: 0 },
+				{ triggerKind: 'sub_gift', succeeded: 0, failed: 1, pending: 0 },
+			],
+		},
+		firstSweatlingAt: '2026-01-01T13:00:30.000Z',
+		lastSweatlingAt: '2026-01-01T13:00:30.000Z',
+		styles: [{ style: 'anime', count: 2 }],
+		giftsGiven: 0,
+		skippedTriggers: [{ reason: 'opted_out', count: 2 }],
+		commands: [
+			{ command: 'myai', permitted: 1, denied: 0 },
+			{ command: 'ping', permitted: 0, denied: 1 },
+		],
+	});
+	expect(await json(await app.get(`/users/${bert.id}/stats?${DAY}`))).toEqual(stats);
+
+	// Without a period, everything up to now counts: the Sweatling of the day before too.
+	app.fakes.clock.set(at('2026-01-02T00:00:00'));
+	const allTime = await json(await app.get('/users/bert/stats'));
+	expect(allTime.received.byOutcome).toEqual({ succeeded: 2, failed: 1, pending: 0 });
+	expect(allTime.firstSweatlingAt).toBe('2025-12-31T10:01:39.000Z');
+	expect(allTime.styles).toEqual([
+		{ style: 'anime', count: 2 },
+		{ style: 'pixel', count: 1 },
+	]);
+});
+
+test("a Gifter's statistics count the gifts that made Sweatlings for others", async () => {
+	const app = await bootApp();
+	await seedDay(app);
+
+	const stats = await json(await app.get(`/users/generous/stats?${DAY}`));
+
+	expect(stats).toMatchObject({
+		user: gifter,
+		giftsGiven: 2,
+		received: { total: 0, byTriggerKind: [] },
+		firstSweatlingAt: null,
+		lastSweatlingAt: null,
+	});
+});
+
+test('statistics for a person nobody has heard of are not found', async () => {
+	const app = await bootApp();
+
+	const res = await app.get('/users/nobody/stats');
+
+	expect(res.status).toBe(404);
+	expect(await res.json()).toEqual({ error: 'not_found' });
+	expect((await app.get('/users/nobody/stats?from=never')).status).toBe(400);
+});
+
 test('Twitch and Discord connects and disconnects are recorded', async () => {
 	const app = await bootApp();
 

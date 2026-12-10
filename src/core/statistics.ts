@@ -92,8 +92,25 @@ export interface Summary {
 }
 
 /** Aggregates over what the bot recorded, for dashboards. Everything is computed in SQL on request. */
+export interface PersonStatistics {
+	period: Summary['period'];
+	user: Person;
+	/** Generations with this person as Recipient. */
+	received: Summary['generations'];
+	firstSweatlingAt: string | null;
+	lastSweatlingAt: string | null;
+	styles: Summary['styles'];
+	/** Gifted subs of theirs that led to a Generation for someone else. */
+	giftsGiven: number;
+	/** Triggers that would have made them a Sweatling. */
+	skippedTriggers: Summary['skippedTriggers'];
+	commands: Summary['commands'];
+}
+
 export interface Statistics {
 	summary(request: SummaryRequest): Promise<Summary>;
+	/** By Twitch user ID or current login. Null for someone the bot has never seen. */
+	forPerson(idOrLogin: string, period: PeriodRequest): Promise<PersonStatistics | null>;
 }
 
 const round = (value: number, digits: number) => Number(value.toFixed(digits));
@@ -166,13 +183,13 @@ export function createStatistics(db: Db, clock: Clock): Statistics {
 		};
 	}
 
-	async function generations(within: Within): Promise<Summary['generations']> {
+	async function generations(within: Within, only = everything): Promise<Summary['generations']> {
 		const { rows } = await sql<{ trigger_kind: string } & OutcomeCounts>`
 			select trigger_kind,
 				(count(*) filter (where status = 'succeeded'))::int as succeeded,
 				(count(*) filter (where status = 'failed'))::int as failed,
 				(count(*) filter (where status = 'pending'))::int as pending
-			from generations g where ${within('g.created_at')}
+			from generations g where ${only} and ${within('g.created_at')}
 			group by trigger_kind order by trigger_kind
 		`.execute(db);
 		const byOutcome = { succeeded: 0, failed: 0, pending: 0 };
@@ -257,10 +274,10 @@ export function createStatistics(db: Db, clock: Clock): Statistics {
 		}));
 	}
 
-	async function styles(within: Within): Promise<Summary['styles']> {
+	async function styles(within: Within, only = everything): Promise<Summary['styles']> {
 		const { rows } = await sql<{ style: string; count: number }>`
 			select style, count(*)::int as count
-			from generations g where style is not null and ${within('g.created_at')}
+			from generations g where style is not null and ${only} and ${within('g.created_at')}
 			group by style order by count desc, style
 		`.execute(db);
 		return rows;
@@ -279,10 +296,10 @@ export function createStatistics(db: Db, clock: Clock): Statistics {
 		return rows.map((row) => ({ user: person(row), count: row.count }));
 	}
 
-	async function skippedTriggers(within: Within): Promise<Summary['skippedTriggers']> {
+	async function skippedTriggers(within: Within, only = everything): Promise<Summary['skippedTriggers']> {
 		const { rows } = await sql<{ reason: string; count: number }>`
 			select reason, count(*)::int as count
-			from skipped_triggers s where ${within('s.created_at')}
+			from skipped_triggers s where ${only} and ${within('s.created_at')}
 			group by reason order by count desc, reason
 		`.execute(db);
 		return rows;
@@ -300,18 +317,62 @@ export function createStatistics(db: Db, clock: Clock): Statistics {
 		return rows;
 	}
 
-	async function commands(within: Within): Promise<Summary['commands']> {
+	async function commands(within: Within, only = everything): Promise<Summary['commands']> {
 		const { rows } = await sql<Summary['commands'][number]>`
 			select command,
 				(count(*) filter (where permitted))::int as permitted,
 				(count(*) filter (where not permitted))::int as denied
-			from command_invocations c where ${within('c.created_at')}
+			from command_invocations c where ${only} and ${within('c.created_at')}
 			group by command order by count(*) desc, command
 		`.execute(db);
 		return rows;
 	}
 
 	return {
+		async forPerson(idOrLogin, request) {
+			const found = await db
+				.selectFrom('users')
+				.select(['twitch_user_id', 'login', 'display_name'])
+				.where((eb) =>
+					eb.or([
+						eb('twitch_user_id', '=', idOrLogin),
+						eb(eb.fn('lower', ['login']), '=', idOrLogin.toLowerCase()),
+					]),
+				)
+				// Same precedence as the Sweatling lists: an ID first, then the latest holder of a login.
+				.orderBy(sql`twitch_user_id = ${idOrLogin}`, 'desc')
+				.orderBy('last_seen_at', 'desc')
+				.executeTakeFirst();
+			if (!found) return null;
+			const id = found.twitch_user_id;
+			const period: Period = { from: request.from, to: request.to ?? clock.now() };
+			const within = periodFilter(period);
+			const asRecipient = sql`g.recipient_user_id = ${id}`;
+			const [received, span, gifts] = await Promise.all([
+				generations(within, asRecipient),
+				sql<{ first: Date | null; last: Date | null }>`
+					select min(coalesce(g.completed_at, g.created_at)) as first,
+						max(coalesce(g.completed_at, g.created_at)) as last
+					from generations g
+					where g.status = 'succeeded' and ${asRecipient} and ${within('g.created_at')}
+				`.execute(db),
+				sql<{ count: number }>`
+					select count(*)::int as count from generations g
+					where g.trigger_kind = 'sub_gift' and g.gifter_user_id = ${id} and ${within('g.created_at')}
+				`.execute(db),
+			]);
+			return {
+				period: { from: period.from?.toISOString() ?? null, to: period.to.toISOString() },
+				user: person(found),
+				received,
+				firstSweatlingAt: span.rows[0]?.first?.toISOString() ?? null,
+				lastSweatlingAt: span.rows[0]?.last?.toISOString() ?? null,
+				styles: await styles(within, asRecipient),
+				giftsGiven: gifts.rows[0]?.count ?? 0,
+				skippedTriggers: await skippedTriggers(within, sql`s.recipient_user_id = ${id}`),
+				commands: await commands(within, sql`c.caller_user_id = ${id}`),
+			};
+		},
 		async summary({ top, ...request }) {
 			const period: Period = { from: request.from, to: request.to ?? clock.now() };
 			const within = periodFilter(period);
@@ -341,6 +402,8 @@ export function createStatistics(db: Db, clock: Clock): Statistics {
 		},
 	};
 }
+
+const everything: RawBuilder<unknown> = sql`true`;
 
 /** SQL condition: the timestamp column lies in the period (`from` inclusive, `to` exclusive). */
 type Within = (column: string) => RawBuilder<unknown>;
