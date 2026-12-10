@@ -274,7 +274,7 @@ test('the old bot’s images for this Broadcaster become Sweatlings, oldest uplo
 	expect(await sweatlings(app)).toEqual([
 		{
 			id: expect.any(Number),
-			deliverySeq: 2,
+			deliverySeq: 0,
 			imageUrl: 'https://images.test/img-new.png',
 			subjectName: 'Großmeister',
 			recipient: null,
@@ -285,7 +285,7 @@ test('the old bot’s images for this Broadcaster become Sweatlings, oldest uplo
 		},
 		{
 			id: expect.any(Number),
-			deliverySeq: 1,
+			deliverySeq: -1,
 			imageUrl: 'https://images.test/img-old.png',
 			subjectName: 'Cheese_Wizard',
 			recipient: { id: '2001', login: 'cheese_wizard', displayName: 'Cheese_Wizard' },
@@ -311,7 +311,7 @@ test('the old bot’s images for this Broadcaster become Sweatlings, oldest uplo
 	});
 });
 
-test('imported Sweatlings are found under the person and replayed over the WebSocket', async () => {
+test('imported Sweatlings are found under the person, and are not replayed over the WebSocket', async () => {
 	const app = await bootWithBroadcaster();
 	app.fakes.twitchUsers.add(viewer);
 	await importInto(app, {
@@ -325,7 +325,7 @@ test('imported Sweatlings are found under the person and replayed over the WebSo
 		'https://images.test/img-1.png',
 	]);
 	const client = await app.ws({ after: 0 });
-	expect(client.seqs()).toEqual([1, 2]);
+	expect(client.messages).toEqual([{ type: 'live', seq: 0 }]);
 });
 
 test('a Sweatling made after the import comes after every imported one', async () => {
@@ -337,7 +337,7 @@ test('a Sweatling made after the import comes after every imported one', async (
 	await app.twitch.say(BROADCASTER, '!aisweatling someone');
 	await app.idle();
 
-	expect((await sweatlings(app)).map((s: any) => s.deliverySeq)).toEqual([3, 2, 1]);
+	expect((await sweatlings(app)).map((s: any) => s.deliverySeq)).toEqual([1, 0, -1]);
 });
 
 test('the Broadcaster’s login can be given, for images made under an earlier name', async () => {
@@ -362,4 +362,74 @@ test('without a login given, a Broadcaster ID that is no Twitch account stops th
 		/TWITCH_BROADCASTER_ID/,
 	);
 	expect(await generations(app)).toEqual([]);
+});
+
+const imageUrls = async (app: TestApp, path = '/sweatlings') =>
+	(await sweatlings(app, path)).map((s: any) => s.imageUrl);
+
+test('an import run after the bot has made Sweatlings lists them as older and never reaches WebSocket clients', async () => {
+	const app = await bootWithBroadcaster();
+	await app.twitch.say(BROADCASTER, '!aisweatling someone');
+	await app.idle();
+	const client = await app.ws();
+
+	await importInto(app, {
+		images: [image('old-2', '2025-03-01T10:00:00.000Z'), image('old-1', '2025-02-01T10:00:00.000Z')],
+	});
+	await app.twitch.say(BROADCASTER, '!aisweatling another');
+	await app.idle();
+	await client.sync();
+
+	expect(await imageUrls(app)).toEqual([
+		'https://images.test/img-2.png',
+		'https://images.test/img-1.png',
+		'https://images.test/old-2.png',
+		'https://images.test/old-1.png',
+	]);
+	expect(client.seqs()).toEqual([2]);
+	expect((await app.ws({ after: 0 })).seqs()).toEqual([1, 2]);
+});
+
+test('a later import of more old images keeps every imported Sweatling in upload order', async () => {
+	const app = await bootWithBroadcaster();
+	const first = [image('old-2', '2025-03-01T10:00:00.000Z'), image('old-4', '2025-05-01T10:00:00.000Z')];
+	await importInto(app, { images: first });
+	await app.twitch.say(BROADCASTER, '!aisweatling someone');
+	await app.idle();
+
+	await importInto(app, {
+		images: [...first, image('old-3', '2025-04-01T10:00:00.000Z'), image('old-1', '2025-02-01T10:00:00.000Z')],
+	});
+
+	expect(await imageUrls(app)).toEqual([
+		'https://images.test/img-1.png',
+		'https://images.test/old-4.png',
+		'https://images.test/old-3.png',
+		'https://images.test/old-2.png',
+		'https://images.test/old-1.png',
+	]);
+});
+
+test('paging by cursor runs from the bot’s own Sweatlings on into the imported ones', async () => {
+	const app = await bootWithBroadcaster();
+	await importInto(app, {
+		images: [
+			image('old-1', '2025-02-01T10:00:00.000Z'),
+			image('old-2', '2025-03-01T10:00:00.000Z'),
+			image('old-3', '2025-04-01T10:00:00.000Z'),
+		],
+	});
+	await app.twitch.say(BROADCASTER, '!aisweatling someone');
+	await app.idle();
+
+	const seen: string[] = [];
+	let path = '/sweatlings?limit=1';
+	for (;;) {
+		const page = await json(await app.get(path));
+		seen.push(...page.sweatlings.map((s: any) => s.imageUrl.replace('https://images.test/', '')));
+		if (page.nextCursor === null) break;
+		path = `/sweatlings?limit=1&before=${page.nextCursor}`;
+	}
+
+	expect(seen).toEqual(['img-1.png', 'old-3.png', 'old-2.png', 'old-1.png']);
 });

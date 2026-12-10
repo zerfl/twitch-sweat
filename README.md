@@ -48,7 +48,7 @@ A Sweatling:
 }
 ```
 
-`recipient` is `null` when the name is not a known Twitch account. `deliverySeq` is the order in which Sweatlings were finished, which is what lists are sorted by; `id` is not in that order.
+`recipient` is `null` when the name is not a known Twitch account. `deliverySeq` is the order in which Sweatlings were finished, which is what lists are sorted by; `id` is not in that order. Sweatlings imported from the old bot have a `deliverySeq` of 0 or below, so `nextCursor` and `before` can be 0 or negative.
 
 ### Statistics
 
@@ -157,7 +157,7 @@ Outside Docker: `pnpm import:old-data /path/to/old/data --admins login1,login2 -
 - The database is checked first, and pending migrations are applied, also on a dry run. Everything else is written in one transaction: a failed run leaves nothing behind.
 - Names are resolved to Twitch accounts. An Opt-out, Banned Gifter or Meaning whose name is no longer an account is kept under the name, and such an Opt-out still blocks whoever uses that name.
 - Running it again adds nothing. What is already in the database wins: an existing Theme or Meaning is not replaced, and an Opt-out someone removed in the new bot comes back if the import is run afterwards, so do not run it again once the bot is in use.
-- Run it before the bot makes its first Sweatling. Lists are ordered by when a Sweatling was finished or imported, so Sweatlings imported later would be listed as newer than ones the new bot already made.
+- Imported Sweatlings are always listed as older than the ones the new bot makes, in the order they were uploaded, whenever the import runs. Their `deliverySeq` is 0 or negative, and they are not sent over the WebSocket.
 
 ## WebSocket
 

@@ -68,9 +68,6 @@ export interface ImportSummary {
 	theme: 'set' | 'unchanged' | 'kept_existing' | 'none';
 }
 
-// The same lock the Generation service takes to hand out delivery sequence numbers.
-const DELIVERY_SEQ_LOCK = 7_364_001;
-
 const normalise = (name: string) => name.trim().replace(/^[@#]/, '').toLowerCase();
 const unique = (names: string[]) => [...new Set(names.map(normalise).filter(Boolean))];
 
@@ -131,7 +128,6 @@ export async function runImport({ db, clock, images, twitch }: ImportDeps, input
 		else if (verdict.reason === 'no_name') summary.images.skippedNoName++;
 		else summary.images.skippedOtherChannel++;
 	}
-	// Lists are served in delivery order, so that order has to be the order of upload.
 	const sweatlings = [...kept.values()].sort(
 		(a, b) => a.uploaded.getTime() - b.uploaded.getTime() || (a.id < b.id ? -1 : 1),
 	);
@@ -187,26 +183,36 @@ export async function runImport({ db, clock, images, twitch }: ImportDeps, input
 		const recipients = fresh.map((s) => accounts.get(normalise(s.verdict.subjectName)) ?? null);
 		summary.images.nameOnly = recipients.filter((recipient) => recipient === null).length;
 		await remember([...new Map(recipients.filter((r) => r !== null).map((r) => [r.id, r])).values()]);
-		if (write) {
-			// One row at a time: the sequence must be drawn in upload order.
-			for (const [i, { id, uploaded, verdict }] of fresh.entries()) {
-				await q
-					.insertInto('generations')
-					.values({
+		if (write && fresh.length > 0) {
+			await q
+				.insertInto('generations')
+				.values(
+					fresh.map(({ id, uploaded, verdict }, i) => ({
 						trigger_kind: verdict.triggerKind,
-						source: 'import',
+						source: 'import' as const,
 						subject_name: verdict.subjectName,
 						recipient_user_id: recipients[i]?.id ?? null,
 						theme: verdict.theme,
 						style: verdict.style,
-						status: 'succeeded',
+						status: 'succeeded' as const,
 						image_id: id,
-						delivery_seq: sql<number>`nextval('generation_delivery_seq')`,
 						created_at: uploaded,
 						completed_at: uploaded,
-					})
-					.execute();
-			}
+					})),
+				)
+				.execute();
+			// Imported Sweatlings take the delivery sequence numbers from 0 downwards, newest upload first: below
+			// everything the bot makes itself (1 and up), whenever the import runs. All are renumbered, so a later
+			// run with more images keeps upload order. Cleared first: the column is unique.
+			await q.updateTable('generations').set({ delivery_seq: null }).where('source', '=', 'import').execute();
+			await sql`
+				update generations g set delivery_seq = ranked.position - ranked.total
+				from (
+					select id, row_number() over (order by created_at, image_id) as position, count(*) over () as total
+					from generations where source = 'import'
+				) ranked
+				where g.id = ranked.id
+			`.execute(q);
 		}
 
 		const importList = async (table: 'opt_outs' | 'banned_gifters', names: string[], result: ListSummary) => {
@@ -301,10 +307,7 @@ export async function runImport({ db, clock, images, twitch }: ImportDeps, input
 	};
 
 	if (write) {
-		await db.transaction().execute(async (trx) => {
-			await sql`select pg_advisory_xact_lock(${DELIVERY_SEQ_LOCK})`.execute(trx);
-			await apply(trx);
-		});
+		await db.transaction().execute(apply);
 	} else {
 		await apply(db);
 	}

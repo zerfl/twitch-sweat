@@ -6,7 +6,7 @@ import type { TwitchUser } from './twitch.ts';
 export interface Sweatling {
 	/** Generation ID. */
 	id: number;
-	/** Order of success: the cursor for "recent" paging and WebSocket replay. */
+	/** Order of success: the cursor for "recent" paging and WebSocket replay. 0 and below for imported Sweatlings, by upload time. */
 	deliverySeq: number;
 	imageUrl: string;
 	subjectName: string;

@@ -183,7 +183,7 @@ test('the API is read-only', async () => {
 test('malformed paging parameters are rejected', async () => {
 	const app = await bootApp();
 
-	for (const query of ['limit=0', 'limit=101', 'limit=x', 'before=x', 'before=-1']) {
+	for (const query of ['limit=0', 'limit=101', 'limit=x', 'before=x', 'before=1.5', 'before=--1']) {
 		expect((await app.get(`/sweatlings?${query}`)).status, query).toBe(400);
 	}
 });

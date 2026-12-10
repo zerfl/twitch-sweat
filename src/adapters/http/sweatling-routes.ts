@@ -14,7 +14,9 @@ function pageRequest(query: URLSearchParams): PageRequest | Reply {
 	if (limit !== null && !(isId(limit) && Number(limit) >= 1 && Number(limit) <= MAX_LIMIT)) {
 		return badRequest(`limit must be a number from 1 to ${MAX_LIMIT}`);
 	}
-	if (before !== null && !isId(before)) return badRequest('before must be the nextCursor of an earlier page');
+	// Imported Sweatlings have cursors of 0 and below.
+	if (before !== null && !/^-?\d{1,15}$/.test(before))
+		return badRequest('before must be the nextCursor of an earlier page');
 	return {
 		limit: limit === null ? DEFAULT_LIMIT : Number(limit),
 		before: before === null ? null : Number(before),

@@ -3,7 +3,7 @@ import type { ImageHost } from './ports.ts';
 import { sweatlingRows, toSweatling, type Sweatling } from './sweatling.ts';
 
 export type FeedMessage =
-	/** `seq` is the delivery sequence: the cursor to reconnect with. */
+	/** `seq` is the delivery sequence: the cursor to reconnect with. Imported Sweatlings (0 and below) are never sent. */
 	| { type: 'sweatling'; seq: number; sweatling: Sweatling }
 	/** More than `replayLimit` Sweatlings were missed; none are replayed. */
 	| { type: 'too_far_behind'; replayLimit: number }
@@ -62,7 +62,8 @@ export function createSweatlingFeed({ db, imageHost, replayLimit }: SweatlingFee
 			.selectFrom('generations')
 			.select((eb) => eb.fn.max('delivery_seq').as('seq'))
 			.executeTakeFirstOrThrow();
-		return row.seq ?? 0;
+		// Imported Sweatlings are numbered from 0 downwards.
+		return Math.max(row.seq ?? 0, 0);
 	};
 
 	return {
@@ -71,7 +72,7 @@ export function createSweatlingFeed({ db, imageHost, replayLimit }: SweatlingFee
 			let stopped = false;
 			const caughtUp = inTurn(async () => {
 				if (stopped) return;
-				const missed = after === null ? [] : await succeededAfter(after, replayLimit + 1);
+				const missed = after === null ? [] : await succeededAfter(Math.max(after, 0), replayLimit + 1);
 				if (missed.length > replayLimit) {
 					send({ type: 'too_far_behind', replayLimit });
 					follower.position = await latestSeq();
