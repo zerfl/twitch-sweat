@@ -20,8 +20,15 @@ export function createOpenAIAdapter({ apiKey, baseURL, textModel, imageModel }: 
 	return {
 		textModel: {
 			async complete({ instructions, input }) {
+				// `store` and `metadata` as the old bot sent them, so responses stay findable in the OpenAI dashboard.
 				const res = await client.responses
-					.create({ model: textModel, instructions, input, store: false })
+					.create({
+						model: textModel,
+						instructions,
+						input,
+						store: true,
+						metadata: { source: 'twitch', product: 'ai-images' },
+					})
 					.catch(rethrow);
 				if (res.error) throw new Error(`${res.error.code}: ${res.error.message}`);
 				if (res.status === 'incomplete') throw new Error(`incomplete: ${res.incomplete_details?.reason}`);

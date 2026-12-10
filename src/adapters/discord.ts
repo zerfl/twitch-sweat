@@ -1,4 +1,4 @@
-import { Client, Events, GatewayIntentBits, Partials } from 'discord.js';
+import { ActivityType, Client, Events, GatewayIntentBits, Partials } from 'discord.js';
 import type { Logger } from 'pino';
 import type { Core } from '../core/core.ts';
 import type { Discord } from '../core/ports.ts';
@@ -46,6 +46,10 @@ export function createDiscordAdapter({ token, channelIds, logger }: DiscordAdapt
 			intents: [GatewayIntentBits.Guilds, GatewayIntentBits.DirectMessages],
 			// Without it discord.js drops private messages: DM channels are not cached.
 			partials: [Partials.Channel],
+			presence: {
+				activities: [{ name: 'ImageGenerations', state: '🖼️ generating images', type: ActivityType.Custom }],
+				status: 'online',
+			},
 		});
 		current = client;
 
