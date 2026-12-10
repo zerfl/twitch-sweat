@@ -43,7 +43,7 @@ test('each step of a Generation is logged at info, tied together by its ID', asy
 		gifter: 'big_spender',
 		style: expect.any(String),
 		theme: null,
-		meaning: false,
+		hasMeaning: false,
 	});
 	expect(line(app, 'attempt started')).toMatchObject({ level: INFO, ...tied, attempt: 1, retry: false });
 	expect(line(app, 'prompt written')).toMatchObject({ level: INFO, ...tied, attempt: 1, textMs: 4_000 });
@@ -100,18 +100,42 @@ test('every Announcement is logged with its destination and outcome', async () =
 	await app.fakes.clock.advance(5_000);
 
 	const { id } = await app.db.selectFrom('generations').select('id').executeTakeFirstOrThrow();
-	const announced = lines(app, 'announced').map(({ level, generationId, destination, status, channelId }) => ({
-		level,
-		generationId,
-		destination,
-		status,
-		channelId,
-	}));
+	const announced = lines(app, 'announced').map(
+		({ level, generationId, subjectName, destination, status, channelId }) => ({
+			level,
+			generationId,
+			subjectName,
+			destination,
+			status,
+			channelId,
+		}),
+	);
 	expect(announced).toEqual(
 		expect.arrayContaining([
-			{ level: INFO, generationId: id, destination: 'twitch', status: 'sent', channelId: undefined },
-			{ level: INFO, generationId: id, destination: 'websocket', status: 'sent', channelId: undefined },
-			{ level: WARN, generationId: id, destination: 'discord', status: 'failed', channelId: expect.any(String) },
+			{
+				level: INFO,
+				generationId: id,
+				subjectName: 'Cheese_Wizard',
+				destination: 'twitch',
+				status: 'sent',
+				channelId: undefined,
+			},
+			{
+				level: INFO,
+				generationId: id,
+				subjectName: 'Cheese_Wizard',
+				destination: 'websocket',
+				status: 'sent',
+				channelId: undefined,
+			},
+			{
+				level: WARN,
+				generationId: id,
+				subjectName: 'Cheese_Wizard',
+				destination: 'discord',
+				status: 'failed',
+				channelId: expect.any(String),
+			},
 		]),
 	);
 	expect(announced).toHaveLength(2 + DISCORD_CHANNELS.length);
@@ -148,4 +172,53 @@ test('command uses are logged, ignored ones included', async () => {
 		{ level: INFO, command: 'mute', source: 'twitch', caller: BROADCASTER.login, permitted: true },
 		{ level: INFO, command: 'announce', source: 'discord', caller: OPERATOR_DISCORD_ID, permitted: true },
 	]);
+});
+
+test('a Generation resumed after a restart is logged with its Subject Name and next Attempt', async () => {
+	const app = await bootApp({ imagesPerMinute: 1 });
+	await app.twitch.say(BROADCASTER, '!aisweatling first');
+	await app.twitch.say(BROADCASTER, '!aisweatling Bob');
+	await app.idle();
+
+	await app.restart();
+	await app.idle();
+
+	expect(line(app, 'resuming pending generation')).toMatchObject({ level: INFO, subjectName: 'Bob', attempt: 1 });
+	expect(lines(app, 'generation succeeded').map(({ subjectName, attempt }) => ({ subjectName, attempt }))).toEqual([
+		{ subjectName: 'first', attempt: 1 },
+		{ subjectName: 'Bob', attempt: 1 },
+	]);
+});
+
+test('a Generation no longer wanted when its Attempt is due is logged with its Subject Name', async () => {
+	const app = await bootApp({ imagesPerMinute: 1 });
+	app.fakes.twitchUsers.add(viewer);
+	await app.twitch.say(BROADCASTER, '!aisweatling first');
+	await app.twitch.say(BROADCASTER, '!aisweatling cheese_wizard');
+	await app.idle();
+
+	await app.twitch.say(viewer, '!noai');
+	await app.fakes.clock.advance(60_000);
+	await app.idle();
+
+	expect(line(app, 'generation skipped: no longer wanted')).toMatchObject({
+		level: INFO,
+		subjectName: 'cheese_wizard',
+		reason: 'opted_out',
+	});
+});
+
+test('a Manual Generation for someone who opted out is logged as a skipped Trigger', async () => {
+	const app = await bootApp();
+	app.fakes.twitchUsers.add(viewer);
+	await app.twitch.say(viewer, '!noai');
+
+	await app.twitch.say(BROADCASTER, '!aisweatling cheese_wizard');
+
+	expect(line(app, 'trigger skipped')).toMatchObject({
+		level: INFO,
+		kind: 'manual',
+		subjectName: 'cheese_wizard',
+		reason: 'opted_out',
+	});
 });

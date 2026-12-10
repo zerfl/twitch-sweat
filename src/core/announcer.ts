@@ -13,11 +13,11 @@ export interface TwitchAnnouncerDeps {
 /** Tells Twitch chat how a Generation ended. */
 export function createTwitchAnnouncer({ chat, settings, announcements }: TwitchAnnouncerDeps): GenerationListener {
 	const say = (generation: FinishedGeneration, text: string) =>
-		chat.send(text, (outcome) => announcements.record(generation.id, 'twitch', outcome));
+		chat.send(text, (outcome) => announcements.record(generation, 'twitch', outcome));
 
 	// Every Announcement of a subscription-triggered Generation leaves through here; Mute applies here and nowhere else.
 	const announceSubscription = async (generation: FinishedGeneration, text: string) => {
-		if (await settings.muted()) await announcements.record(generation.id, 'twitch', 'muted');
+		if (await settings.muted()) await announcements.record(generation, 'twitch', 'muted');
 		else await say(generation, text);
 	};
 

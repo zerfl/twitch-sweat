@@ -1,6 +1,7 @@
 import type { Logger } from 'pino';
 import type { Db } from '../db/database.ts';
 import type { AnnouncementsTable } from '../db/schema.ts';
+import type { FinishedGeneration } from './generation/service.ts';
 import type { Clock } from './ports.ts';
 
 export type AnnouncementDestination = AnnouncementsTable['destination'];
@@ -10,7 +11,7 @@ export type AnnouncementStatus = AnnouncementsTable['status'];
 export interface Announcements {
 	/** Never rejects: a lost row must not cost anyone their Announcement. `channelId` only for Discord. */
 	record(
-		generationId: number,
+		generation: Pick<FinishedGeneration, 'id' | 'subjectName'>,
 		destination: AnnouncementDestination,
 		status: AnnouncementStatus,
 		channelId?: string,
@@ -21,8 +22,11 @@ export interface Announcements {
 
 export function createAnnouncements(db: Db, clock: Clock, logger: Logger): Announcements {
 	return {
-		async record(generationId, destination, status, channelId) {
-			logger[status === 'failed' ? 'warn' : 'info']({ generationId, destination, status, channelId }, 'announced');
+		async record({ id: generationId, subjectName }, destination, status, channelId) {
+			logger[status === 'failed' ? 'warn' : 'info'](
+				{ generationId, subjectName, destination, status, channelId },
+				'announced',
+			);
 			try {
 				await db
 					.insertInto('announcements')

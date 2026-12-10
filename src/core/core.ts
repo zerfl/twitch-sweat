@@ -141,7 +141,8 @@ export function createCore({
 	});
 	generations.subscribe(discordInterface.announce);
 	const sweatlingFeed = createSweatlingFeed({ db, imageHost: ports.imageHost, replayLimit });
-	generations.subscribe(async ({ id, result }) => {
+	generations.subscribe(async (generation) => {
+		const { id, result } = generation;
 		if (result.status !== 'succeeded') return;
 		const status = await sweatlingFeed.push().then(
 			() => 'sent' as const,
@@ -150,7 +151,7 @@ export function createCore({
 				return 'failed' as const;
 			},
 		);
-		await announcements.record(id, 'websocket', status);
+		await announcements.record(generation, 'websocket', status);
 	});
 	const runChatCommand = createChatCommands({
 		permissions,
@@ -169,7 +170,8 @@ export function createCore({
 		event.sourceBroadcasterId !== null && event.sourceBroadcasterId !== broadcasterId;
 	let run: ProcessRun | undefined;
 
-	const duplicate = (messageId: string, kind: string) => logger.info({ messageId, kind }, 'duplicate notice ignored');
+	const logDuplicate = (messageId: string, kind: string) =>
+		logger.info({ messageId, kind }, 'duplicate notice ignored');
 
 	const recordConnection = createConnectionEvents(db, ports.clock, logger);
 	const announcers: Record<'twitch' | 'discord', GenerationListener> = {
@@ -198,7 +200,10 @@ export function createCore({
 		);
 		const byId = new Map([...ended, ...missed].map((generation) => [generation.id, generation]));
 		for (const generation of byId.values()) {
-			logger.info({ generationId: generation.id, service }, 'announcing after the restart');
+			logger.info(
+				{ generationId: generation.id, subjectName: generation.subjectName, service },
+				'announcing after the restart',
+			);
 			await announcers[service](generation);
 		}
 	};
@@ -257,7 +262,7 @@ export function createCore({
 			});
 			if (decision.outcome === 'skip') {
 				// A redelivery of a notice that made a Generation before the person opted out or was banned.
-				if (await generations.knows(notice.messageId)) return duplicate(notice.messageId, decision.kind);
+				if (await generations.knows(notice.messageId)) return logDuplicate(notice.messageId, decision.kind);
 				logger.info({ kind: decision.kind, reason: decision.reason }, 'trigger skipped');
 				await skippedTriggers.record({
 					trigger_kind: decision.kind,
@@ -272,7 +277,7 @@ export function createCore({
 				return;
 			}
 			const submission = await generations.submit(decision.trigger);
-			if (submission.status === 'duplicate') duplicate(notice.messageId, decision.trigger.kind);
+			if (submission.status === 'duplicate') logDuplicate(notice.messageId, decision.trigger.kind);
 		},
 	};
 }

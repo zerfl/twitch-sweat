@@ -150,7 +150,7 @@ export function createDiscordInterface({
 			const { trigger, subjectName, result } = generation;
 			if (result.status === 'succeeded') {
 				await postToChannels(announcement(generation, result.imageUrl), (channelId, status) =>
-					announcements.record(generation.id, 'discord', status, channelId),
+					announcements.record(generation, 'discord', status, channelId),
 				);
 			}
 			if (trigger.kind === 'manual' && trigger.source === 'discord') {

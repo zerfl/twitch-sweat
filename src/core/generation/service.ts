@@ -189,24 +189,24 @@ export function createGenerationService({
 	const listeners = new Set<GenerationListener>();
 
 	/** Tries `work` up to `limit` times in a row. Rejects with the last error. */
-	const inARow = async <T>(limit: number, what: string, generationId: number, work: () => Promise<T>): Promise<T> => {
+	const inARow = async <T>(limit: number, what: string, log: Logger, work: () => Promise<T>): Promise<T> => {
 		for (let tries = 1; ; tries++) {
 			try {
 				return await work();
 			} catch (err) {
 				if (tries >= limit) throw err;
-				logger.warn({ err, generationId, tries }, `${what} failed, trying again`);
+				log.warn({ err, tries }, `${what} failed, trying again`);
 			}
 		}
 	};
 
 	/** Within one Attempt, so a host hiccup does not throw a good image away. */
-	const upload = (image: Uint8Array, generationId: number) =>
-		inARow(UPLOAD_TRIES, 'upload', generationId, () => ports.imageHost.upload(image, { generationId }));
+	const upload = (image: Uint8Array, generationId: number, log: Logger) =>
+		inARow(UPLOAD_TRIES, 'upload', log, () => ports.imageHost.upload(image, { generationId }));
 
 	/** A write the Generation's record depends on. */
-	const persist = <T>(what: string, generationId: number, write: () => Promise<T>) =>
-		inARow(DATABASE_TRIES, what, generationId, write);
+	const persist = <T>(what: string, generation: Pick<Generation, 'id' | 'subjectName'>, write: () => Promise<T>) =>
+		inARow(DATABASE_TRIES, what, logFor(generation), write);
 
 	/** One run of the pipeline: text model, image model, upload. Never rejects; the row says how it went. */
 	const attempt = async (generation: Generation, number: number): Promise<{ imageId: string } | undefined> => {
@@ -268,7 +268,7 @@ export function createGenerationService({
 			record.image_output_tokens = image.usage?.outputTokens ?? null;
 			log.info({ imageMs: record.image_ms }, 'image created');
 
-			uploaded = await timed('upload', () => upload(image.image, generation.id));
+			uploaded = await timed('upload', () => upload(image.image, generation.id, log));
 			record.outcome = 'succeeded';
 			log.info(
 				{ imageId: uploaded.imageId, imageUrl: ports.imageHost.url(uploaded.imageId), uploadMs: record.upload_ms },
@@ -281,16 +281,14 @@ export function createGenerationService({
 		}
 		record.finished_at = clock.now();
 		// The Attempt happened whether or not its row can be written.
-		await persist('recording the attempt', generation.id, () =>
-			db.insertInto('attempts').values(record).execute(),
-		).catch((err: unknown) =>
-			logger.error({ err, generationId: generation.id, attempt: number }, 'attempt not recorded'),
+		await persist('recording the attempt', generation, () => db.insertInto('attempts').values(record).execute()).catch(
+			(err: unknown) => log.error({ err }, 'attempt not recorded'),
 		);
 		return uploaded;
 	};
 
 	const succeed = (generation: Generation, imageId: string) =>
-		persist('recording the success', generation.id, () => recordSuccess(generation, imageId));
+		persist('recording the success', generation, () => recordSuccess(generation, imageId));
 
 	const recordSuccess = (generation: Generation, imageId: string) =>
 		db.transaction().execute(async (trx) => {
@@ -311,7 +309,7 @@ export function createGenerationService({
 		});
 
 	const end = (generation: Generation, status: 'failed' | 'skipped') =>
-		persist(`recording the Generation as ${status}`, generation.id, () =>
+		persist(`recording the Generation as ${status}`, generation, () =>
 			db
 				.updateTable('generations')
 				.set({ status, completed_at: clock.now() })
@@ -337,7 +335,7 @@ export function createGenerationService({
 				try {
 					await listener(told);
 				} catch (err) {
-					logger.error({ err, generationId: generation.id }, 'generation listener failed');
+					logFor(generation).error({ err }, 'generation listener failed');
 				}
 			}),
 		);
@@ -384,7 +382,7 @@ export function createGenerationService({
 		if (!reason) return null;
 		await end(generation, 'skipped');
 		await recordSkip(generation, reason);
-		logger.info({ generationId: generation.id, reason }, 'generation skipped: no longer wanted');
+		logFor(generation).info({ reason }, 'generation skipped: no longer wanted');
 		return reason;
 	};
 
@@ -421,7 +419,11 @@ export function createGenerationService({
 			if (uploaded) {
 				const deliverySeq = await succeed(generation, uploaded.imageId);
 				logFor(generation).info(
-					{ imageId: uploaded.imageId, totalMs: clock.now().getTime() - generation.createdAt.getTime() },
+					{
+						attempt: number,
+						imageId: uploaded.imageId,
+						totalMs: clock.now().getTime() - generation.createdAt.getTime(),
+					},
 					'generation succeeded',
 				);
 				await tell(generation, {
@@ -439,7 +441,7 @@ export function createGenerationService({
 			}
 		} catch (err) {
 			// Left pending in the database; the next start resumes it or gives up on it.
-			logger.error({ err, generationId: generation.id }, 'generation not completed');
+			logFor(generation).error({ err }, 'generation not completed');
 		}
 	};
 
@@ -479,6 +481,7 @@ export function createGenerationService({
 			// Subscription Triggers were checked by `decideTrigger` before they got here.
 			if (trigger.kind === 'manual' && (await unwanted({ trigger, subjectName, recipient }))) {
 				await recordSkip({ trigger, subjectName, recipient }, 'opted_out');
+				logger.info({ kind: trigger.kind, subjectName, reason: 'opted_out' }, 'trigger skipped');
 				return { status: 'skipped', reason: 'opted_out' };
 			}
 			const { meaning, theme } = await interpretation(subjectName, recipient);
@@ -511,7 +514,7 @@ export function createGenerationService({
 					gifter: trigger.kind === 'manual' ? null : (trigger.gifter?.login ?? null),
 					style: style.keyword,
 					theme,
-					meaning: meaning !== null,
+					hasMeaning: meaning !== null,
 				},
 				'generation accepted',
 			);
@@ -590,8 +593,7 @@ export function createGenerationService({
 						.set({ status: 'failed', completed_at: now })
 						.where('id', '=', row.id)
 						.execute();
-					logger.warn(
-						{ generationId: row.id },
+					logFor({ id: row.id, subjectName: row.subject_name }).warn(
 						`pending generation marked failed: no ${row.trigger_kind} trigger to rebuild`,
 					);
 					continue;
@@ -610,14 +612,11 @@ export function createGenerationService({
 				const tooOld = row.created_at.getTime() < now.getTime() - RESUME_WINDOW_MS;
 				if (tooOld || next > maxAttempts) {
 					await end(generation, 'failed');
-					logger.warn(
-						{ generationId: row.id },
-						`pending generation given up on: ${tooOld ? 'too old' : 'no attempts left'}`,
-					);
+					logFor(generation).warn(`pending generation given up on: ${tooOld ? 'too old' : 'no attempts left'}`);
 					ended.push(finished(generation, { status: 'failed' }));
 					continue;
 				}
-				logger.info({ generationId: row.id, attempt: next }, 'resuming pending generation');
+				logFor(generation).info({ attempt: next }, 'resuming pending generation');
 				queue.schedule(() => run(generation, next));
 			}
 			return ended;
