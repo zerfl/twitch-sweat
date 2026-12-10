@@ -169,6 +169,8 @@ export function createCore({
 		event.sourceBroadcasterId !== null && event.sourceBroadcasterId !== broadcasterId;
 	let run: ProcessRun | undefined;
 
+	const duplicate = (messageId: string, kind: string) => logger.info({ messageId, kind }, 'duplicate notice ignored');
+
 	const recordConnection = createConnectionEvents(db, ports.clock, logger);
 	const announcers: Record<'twitch' | 'discord', GenerationListener> = {
 		twitch: twitchAnnouncer,
@@ -255,7 +257,7 @@ export function createCore({
 			});
 			if (decision.outcome === 'skip') {
 				// A redelivery of a notice that made a Generation before the person opted out or was banned.
-				if (await generations.knows(notice.messageId)) return;
+				if (await generations.knows(notice.messageId)) return duplicate(notice.messageId, decision.kind);
 				logger.info({ kind: decision.kind, reason: decision.reason }, 'trigger skipped');
 				await skippedTriggers.record({
 					trigger_kind: decision.kind,
@@ -269,7 +271,8 @@ export function createCore({
 				});
 				return;
 			}
-			await generations.submit(decision.trigger);
+			const submission = await generations.submit(decision.trigger);
+			if (submission.status === 'duplicate') duplicate(notice.messageId, decision.trigger.kind);
 		},
 	};
 }

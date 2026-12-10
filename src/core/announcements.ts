@@ -22,6 +22,7 @@ export interface Announcements {
 export function createAnnouncements(db: Db, clock: Clock, logger: Logger): Announcements {
 	return {
 		async record(generationId, destination, status, channelId) {
+			logger[status === 'failed' ? 'warn' : 'info']({ generationId, destination, status, channelId }, 'announced');
 			try {
 				await db
 					.insertInto('announcements')

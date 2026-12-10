@@ -117,6 +117,7 @@ interface Generation {
 	style: Style;
 	meaning: string | null;
 	theme: string | null;
+	createdAt: Date;
 }
 
 /** What a Trigger decides about its Generation before it is recorded. */
@@ -182,6 +183,8 @@ export function createGenerationService({
 	skippedTriggers,
 }: GenerationDeps): GenerationService {
 	const { clock } = ports;
+	const logFor = ({ id, subjectName }: Pick<Generation, 'id' | 'subjectName'>) =>
+		logger.child({ generationId: id, subjectName });
 	const queue = createRateLimiter(clock, imagesPerMinute, 60_000);
 	const listeners = new Set<GenerationListener>();
 
@@ -208,6 +211,8 @@ export function createGenerationService({
 	/** One run of the pipeline: text model, image model, upload. Never rejects; the row says how it went. */
 	const attempt = async (generation: Generation, number: number): Promise<{ imageId: string } | undefined> => {
 		const retry = number > 1;
+		const log = logFor(generation).child({ attempt: number });
+		log.info({ retry }, 'attempt started');
 		const startedAt = clock.now();
 		const record: AttemptRecord = {
 			generation_id: generation.id,
@@ -254,18 +259,25 @@ export function createGenerationService({
 			record.text_model = text.model;
 			record.text_input_tokens = text.usage?.inputTokens ?? null;
 			record.text_output_tokens = text.usage?.outputTokens ?? null;
+			log.info({ textMs: record.text_ms }, 'prompt written');
+			log.debug({ prompt }, 'prompt');
 
 			const image = await timed('image', () => ports.imageModel.generate(prompt));
 			record.image_model = image.model;
 			record.image_input_tokens = image.usage?.inputTokens ?? null;
 			record.image_output_tokens = image.usage?.outputTokens ?? null;
+			log.info({ imageMs: record.image_ms }, 'image created');
 
 			uploaded = await timed('upload', () => upload(image.image, generation.id));
 			record.outcome = 'succeeded';
+			log.info(
+				{ imageId: uploaded.imageId, imageUrl: ports.imageHost.url(uploaded.imageId), uploadMs: record.upload_ms },
+				'image uploaded',
+			);
 		} catch (err) {
 			record.failure_stage = stage;
 			record.failure_reason = err instanceof Error ? err.message : String(err);
-			logger.warn({ err, generationId: generation.id, attempt: number, stage }, 'attempt failed');
+			log.warn({ err, stage }, 'attempt failed');
 		}
 		record.finished_at = clock.now();
 		// The Attempt happened whether or not its row can be written.
@@ -393,6 +405,7 @@ export function createGenerationService({
 			style: findStyle(row.style) ?? randomStyle(),
 			meaning: row.meaning,
 			theme: row.theme,
+			createdAt: row.created_at,
 		};
 	};
 
@@ -407,7 +420,10 @@ export function createGenerationService({
 			const uploaded = await attempt(generation, number);
 			if (uploaded) {
 				const deliverySeq = await succeed(generation, uploaded.imageId);
-				logger.info({ generationId: generation.id, imageId: uploaded.imageId }, 'generation succeeded');
+				logFor(generation).info(
+					{ imageId: uploaded.imageId, totalMs: clock.now().getTime() - generation.createdAt.getTime() },
+					'generation succeeded',
+				);
 				await tell(generation, {
 					status: 'succeeded',
 					imageId: uploaded.imageId,
@@ -418,6 +434,7 @@ export function createGenerationService({
 				queue.schedule(() => run(generation, number + 1));
 			} else {
 				await end(generation, 'failed');
+				logFor(generation).warn({ attempts: number }, 'generation failed');
 				await tell(generation, { status: 'failed' });
 			}
 		} catch (err) {
@@ -465,6 +482,7 @@ export function createGenerationService({
 				return { status: 'skipped', reason: 'opted_out' };
 			}
 			const { meaning, theme } = await interpretation(subjectName, recipient);
+			const createdAt = clock.now();
 
 			const row = await db
 				.insertInto('generations')
@@ -477,7 +495,7 @@ export function createGenerationService({
 					theme,
 					style: style.keyword,
 					status: 'pending',
-					created_at: clock.now(),
+					created_at: createdAt,
 					...subject.columns,
 				})
 				.onConflict((oc) => oc.column('twitch_message_id').doNothing())
@@ -485,8 +503,20 @@ export function createGenerationService({
 				.executeTakeFirst();
 			if (!row) return { status: 'duplicate' };
 			const { id } = row;
+			logFor({ id, subjectName }).info(
+				{
+					kind: trigger.kind,
+					source: trigger.source,
+					recipient: recipient?.login ?? null,
+					gifter: trigger.kind === 'manual' ? null : (trigger.gifter?.login ?? null),
+					style: style.keyword,
+					theme,
+					meaning: meaning !== null,
+				},
+				'generation accepted',
+			);
 
-			queue.schedule(() => run({ id, trigger, subjectName, recipient, style, meaning, theme }, 1));
+			queue.schedule(() => run({ id, trigger, subjectName, recipient, style, meaning, theme, createdAt }, 1));
 			return { status: 'accepted', generationId: id };
 		},
 		async knows(messageId) {

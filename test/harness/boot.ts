@@ -9,6 +9,8 @@ import { createMigratedDatabase } from './postgres.ts';
 import { BROADCASTER, createFakeTwitch, type FakeTwitch } from './twitch.ts';
 import { connectWs, type WsClient, type WsConnectOptions } from './ws.ts';
 
+export type LogLine = { level: number; msg: string } & Record<string, unknown>;
+
 export interface TestApp {
 	core: Core;
 	db: Db;
@@ -22,6 +24,8 @@ export interface TestApp {
 	get(path: string): Promise<Response>;
 	/** Connects a WebSocket client; resolves once the server has sent `live`. */
 	ws(options?: WsConnectOptions): Promise<WsClient>;
+	/** Every line the app logged, `debug` and up, parsed. */
+	logs: LogLine[];
 	/** Resolves once no Generation is running. One waiting for the images-per-minute limit is not running. */
 	idle(): Promise<void>;
 	stop(): Promise<void>;
@@ -43,7 +47,8 @@ export async function bootApp({
 } = {}): Promise<TestApp> {
 	const db = createDatabase(await createMigratedDatabase());
 	const fakes = createFakes();
-	const logger = pino({ level: 'silent' });
+	const logs: LogLine[] = [];
+	const logger = pino({ level: 'debug' }, { write: (line: string) => void logs.push(JSON.parse(line)) });
 
 	let http: HttpServer | undefined;
 
@@ -75,6 +80,7 @@ export async function bootApp({
 	const app = {
 		db,
 		fakes,
+		logs,
 		twitch: createFakeTwitch(() => app.core),
 		discord: createFakeDiscordClient(() => app.core),
 		get: (path: string) => fetch(app.url + path),

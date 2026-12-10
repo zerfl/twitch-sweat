@@ -9,6 +9,8 @@ export interface CommandInvocation {
 	source: CommandInvocationsTable['source'];
 	/** Twitch user ID of who typed it in chat, already in `users`. */
 	callerUserId: string | null;
+	/** Their login, for the log only. */
+	callerLogin: string | null;
 	/** Discord user ID of who sent it privately. */
 	callerDiscordId: string | null;
 	permitted: boolean;
@@ -22,7 +24,8 @@ export interface CommandInvocations {
 
 export function createCommandInvocations(db: Db, clock: Clock, logger: Logger): CommandInvocations {
 	return {
-		async record({ command, source, callerUserId, callerDiscordId, permitted }) {
+		async record({ command, source, callerUserId, callerLogin, callerDiscordId, permitted }) {
+			logger.info({ command, source, caller: callerLogin ?? callerDiscordId, permitted }, 'command used');
 			try {
 				await db
 					.insertInto('command_invocations')
