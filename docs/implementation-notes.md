@@ -11,10 +11,9 @@ Working record of the rewrite on branch `rewrite`. Everything an agent needs to 
 
 ## Progress
 
-Merged into `rewrite`: #2–#15 (all tickets).
-Review of `rewrite` done (standards, spec, integration seams); findings are ticket #16, whose checkboxes are the record of what is fixed.
-In flight when this was last updated: #16 on branch `ticket-16`.
-After #16: merge, close the tickets, report.
+Merged into `rewrite`: #2–#15 (all tickets) and #16 (review fixes).
+Nothing in flight. `rewrite` is not pushed and not merged into `main`.
+Not yet done by anyone: a run against live Twitch, Discord, OpenAI and Cloudflare; the one-time import against real data; confirming the EventSub payload details listed on #6.
 
 ## Notes from tickets
 
