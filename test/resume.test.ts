@@ -124,7 +124,7 @@ test('a pending Generation is not made after the restart if its Recipient opted 
 	const generations = await app.db.selectFrom('generations').select(['subject_name', 'status']).orderBy('id').execute();
 	expect(generations).toEqual([
 		{ subject_name: 'first', status: 'succeeded' },
-		{ subject_name: 'Cheese_Wizard', status: 'failed' },
+		{ subject_name: 'Cheese_Wizard', status: 'skipped' },
 	]);
 	expect(app.fakes.imageModel.prompts).toHaveLength(1);
 });

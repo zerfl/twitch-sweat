@@ -24,12 +24,17 @@ export function createTwitchAnnouncer({ chat, mute, announcements }: TwitchAnnou
 	return async (generation) => {
 		const { trigger, subjectName, result } = generation;
 		if (trigger.kind !== 'manual') {
+			if (result.status === 'skipped') return;
 			await announceSubscription(generation, subscriptionText(generation, trigger));
 			return;
 		}
 		// The reply to a command, never muted.
 		if (trigger.source !== 'twitch' || !trigger.requester) return;
 		const requester = trigger.requester.displayName;
+		if (result.status === 'skipped') {
+			await chat.send(optedOutReply(requester, subjectName));
+			return;
+		}
 		await say(
 			generation,
 			result.status === 'succeeded'
@@ -38,6 +43,10 @@ export function createTwitchAnnouncer({ chat, mute, announcements }: TwitchAnnou
 		);
 	};
 }
+
+/** What a requester is told when the name they asked for has opted out. */
+export const optedOutReply = (requester: string, subjectName: string) =>
+	`@${requester} ${subjectName} does not partake in ai sweatlings.`;
 
 function subscriptionText({ subjectName, result }: FinishedGeneration, trigger: SubscriptionTrigger): string {
 	const thanks = `Thank you @${trigger.recipient?.login ?? subjectName} for ${thankedFor(trigger)} dnkLove`;

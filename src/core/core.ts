@@ -109,6 +109,7 @@ export function createCore({
 		imagesPerMinute,
 		maxAttempts,
 		optOuts,
+		bannedGifters,
 		skippedTriggers,
 		interpretation,
 	});
@@ -195,6 +196,8 @@ export function createCore({
 				recipientOptedOut: notice.type === 'sub_gift' && (await optOuts.has(notice.recipient)),
 			});
 			if (decision.outcome === 'skip') {
+				// A redelivery of a notice that made a Generation before the person opted out or was banned.
+				if (await generations.knows(notice.messageId)) return;
 				logger.info({ kind: decision.kind, reason: decision.reason }, 'trigger skipped');
 				await skippedTriggers.record({
 					trigger_kind: decision.kind,

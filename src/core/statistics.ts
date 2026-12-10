@@ -189,7 +189,7 @@ export function createStatistics(db: Db, clock: Clock): Statistics {
 				(count(*) filter (where status = 'succeeded'))::int as succeeded,
 				(count(*) filter (where status = 'failed'))::int as failed,
 				(count(*) filter (where status = 'pending'))::int as pending
-			from generations g where ${only} and ${within('g.created_at')}
+			from generations g where g.status <> 'skipped' and ${only} and ${within('g.created_at')}
 			group by trigger_kind order by trigger_kind
 		`.execute(db);
 		const byOutcome = { succeeded: 0, failed: 0, pending: 0 };
@@ -225,7 +225,7 @@ export function createStatistics(db: Db, clock: Clock): Statistics {
 		const whole = await sql<Record<string, number | null>>`
 			select ${timingColumns(sql`extract(epoch from g.completed_at - g.created_at) * 1000`, 'generation')}
 			from generations g
-			where g.completed_at is not null and g.status <> 'pending' and g.source <> 'import'
+			where g.completed_at is not null and g.status in ('succeeded', 'failed') and g.source <> 'import'
 				and ${within('g.created_at')}
 		`.execute(db);
 		const row = { ...rows[0], ...whole.rows[0] };

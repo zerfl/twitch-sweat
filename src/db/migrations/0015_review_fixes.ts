@@ -1,0 +1,9 @@
+import { sql, type Kysely } from 'kysely';
+
+export async function up(db: Kysely<unknown>): Promise<void> {
+	await sql`alter table generations drop constraint generations_status_check`.execute(db);
+	await sql`
+		alter table generations add constraint generations_status_check
+		check (status in ('pending', 'succeeded', 'failed', 'skipped'))
+	`.execute(db);
+}

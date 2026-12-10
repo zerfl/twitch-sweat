@@ -33,6 +33,8 @@ export interface DiscordInterface {
 
 const unable = (name: string) => `Unable to generate image for ${name}`;
 
+const optedOut = (name: string) => `${name} has opted out of Sweatlings.`;
+
 const noSuchUser = (name: string) => `There is no Twitch user named ${name.replace(/^@/, '')}.`;
 
 function announcement({ trigger, subjectName }: FinishedGeneration, imageUrl: string): string {
@@ -80,7 +82,7 @@ export function createDiscordInterface({
 						style: null,
 						requester: null,
 					});
-					if (submission.status === 'skipped') await tellOperator(`${name} has opted out of Sweatlings.`);
+					if (submission.status === 'skipped') await tellOperator(optedOut(name));
 				} catch (err) {
 					logger.error({ err, name }, 'manual generation not started');
 					await tellOperator(unable(name));
@@ -166,11 +168,11 @@ export function createDiscordInterface({
 				);
 			}
 			if (trigger.kind === 'manual' && trigger.source === 'discord') {
-				await tellOperator(
-					result.status === 'succeeded'
-						? `Here's the sweatling for \`${subjectName}\`: ${result.imageUrl}`
-						: unable(subjectName),
-				);
+				if (result.status === 'succeeded') {
+					await tellOperator(`Here's the sweatling for \`${subjectName}\`: ${result.imageUrl}`);
+				} else {
+					await tellOperator(result.status === 'skipped' ? optedOut(subjectName) : unable(subjectName));
+				}
 			}
 		},
 	};

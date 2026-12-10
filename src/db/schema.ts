@@ -50,7 +50,8 @@ export interface GenerationsTable {
 	theme: string | null;
 	/** Style keyword. */
 	style: string | null;
-	status: 'pending' | 'succeeded' | 'failed';
+	/** `skipped`: no longer wanted by the time an Attempt was due. */
+	status: 'pending' | 'succeeded' | 'failed' | 'skipped';
 	image_id: string | null;
 	/** Set when the Generation succeeds, from `generation_delivery_seq`. */
 	delivery_seq: number | null;

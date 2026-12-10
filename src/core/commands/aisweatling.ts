@@ -1,4 +1,5 @@
 import { RecipientLookupError, type GenerationService, type Submission } from '../generation/service.ts';
+import { optedOutReply } from '../announcer.ts';
 import type { Command } from './command.ts';
 
 /** `!aisweatling <name> [style]`. The outcome is announced when the Generation ends. */
@@ -7,7 +8,8 @@ export function aisweatling(generations: GenerationService): Command {
 		name: 'aisweatling',
 		permission: 'bot_admin',
 		async run({ caller, args }) {
-			const [name, style] = args.split(/\s+/);
+			const [typed = '', style] = args.split(/\s+/);
+			const name = typed.replace(/^@/, '');
 			if (!name) return undefined;
 			let submission: Submission;
 			try {
@@ -23,7 +25,7 @@ export function aisweatling(generations: GenerationService): Command {
 				return `Sorry, ${caller.displayName}, I couldn't check ${err.subjectName} with Twitch just now. Please try again.`;
 			}
 			if (submission.status === 'skipped') {
-				return `@${caller.displayName} ${name.replace(/^@/, '')} does not partake in ai sweatlings.`;
+				return optedOutReply(caller.displayName, name);
 			}
 			return undefined;
 		},

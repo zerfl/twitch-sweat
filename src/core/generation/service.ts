@@ -58,15 +58,22 @@ export interface FinishedGeneration {
 	theme: string | null;
 	result:
 		| { status: 'succeeded'; imageId: string; imageUrl: string; /** Order of success. */ deliverySeq: number }
-		| { status: 'failed' };
+		| { status: 'failed' }
+		/** No longer wanted when an Attempt was due. Nothing is announced; whoever asked for a Manual Generation is told. */
+		| { status: 'skipped'; reason: Unwanted };
 }
+
+/** Why a Generation is not wanted (any more). */
+export type Unwanted = 'opted_out' | 'banned_gifter';
 
 export type GenerationListener = (generation: FinishedGeneration) => Promise<void> | void;
 
 export interface GenerationService {
 	/** Records the Generation as pending and queues it. Resolves once it is recorded, not when it is finished. */
 	submit(trigger: Trigger): Promise<Submission>;
-	/** Calls `listener` with every Generation that ends, succeeded or failed. Returns the unsubscribe function. */
+	/** True when the notice with this Twitch `message_id` already has a Generation, whatever became of it. */
+	knows(messageId: string): Promise<boolean>;
+	/** Calls `listener` with every Generation that ends: succeeded, failed or skipped. Returns the unsubscribe function. */
 	subscribe(listener: GenerationListener): () => void;
 	/** Resolves once no Generation is running and listeners have been told. One waiting for the rate limit is not running. */
 	idle(): Promise<void>;
@@ -90,6 +97,7 @@ export interface GenerationDeps {
 	maxAttempts: number;
 	interpretation: Interpretation;
 	optOuts: PersonList;
+	bannedGifters: PersonList;
 	skippedTriggers: SkippedTriggers;
 }
 
@@ -160,6 +168,7 @@ export function createGenerationService({
 	maxAttempts,
 	interpretation,
 	optOuts,
+	bannedGifters,
 	skippedTriggers,
 }: GenerationDeps): GenerationService {
 	const { clock } = ports;
@@ -295,9 +304,53 @@ export function createGenerationService({
 		return user ? { id: user.twitch_user_id, login: user.login, displayName: user.display_name } : null;
 	};
 
+	/** The one check of whether a Sweatling is (still) wanted: asked when a Manual Generation is submitted, before every Attempt and on resume. */
+	const unwanted = async ({
+		trigger,
+		subjectName,
+		recipient,
+	}: Pick<Job, 'trigger' | 'subjectName' | 'recipient'>): Promise<Unwanted | null> => {
+		// A name-only row holds a login, which a display name need not match.
+		if (await optOuts.has({ id: recipient?.id ?? null, login: recipient?.login ?? subjectName })) return 'opted_out';
+		const gift = trigger.kind === 'sub_gift' || trigger.kind === 'community_sub_gift';
+		if (gift && trigger.gifter && (await bannedGifters.has(trigger.gifter))) return 'banned_gifter';
+		return null;
+	};
+
+	const recordSkip = (
+		{ trigger, subjectName, recipient }: Pick<Job, 'trigger' | 'subjectName' | 'recipient'>,
+		reason: Unwanted,
+	) =>
+		skippedTriggers.record({
+			trigger_kind: trigger.kind,
+			source: trigger.source,
+			twitch_message_id: trigger.kind === 'manual' ? null : trigger.messageId,
+			subject_name: subjectName,
+			recipient_user_id: recipient?.id ?? null,
+			gifter_user_id: trigger.kind === 'manual' ? null : (trigger.gifter?.id ?? null),
+			requester_user_id: trigger.kind === 'manual' ? (trigger.requester?.id ?? null) : null,
+			reason,
+		});
+
+	/** Ends the Generation as skipped when it is no longer wanted. True when it did. */
+	const endIfUnwanted = async (job: Job): Promise<boolean> => {
+		const reason = await unwanted(job);
+		if (!reason) return false;
+		await db
+			.updateTable('generations')
+			.set({ status: 'skipped', completed_at: clock.now() })
+			.where('id', '=', job.id)
+			.execute();
+		await recordSkip(job, reason);
+		logger.info({ generationId: job.id, reason }, 'generation skipped: no longer wanted');
+		await tell(job, { status: 'skipped', reason });
+		return true;
+	};
+
 	/** Makes Attempt `number`; when it fails and Attempts remain, the Retry goes back through the queue. */
 	const run = async (job: Job, number: number) => {
 		try {
+			if (await endIfUnwanted(job)) return;
 			const uploaded = await attempt(job, number);
 			if (uploaded) {
 				const deliverySeq = await succeed(job, uploaded.imageId);
@@ -353,15 +406,8 @@ export function createGenerationService({
 			const { subjectName, recipient, style } = subject;
 
 			// Subscription Triggers were checked by `decideTrigger` before they got here.
-			if (trigger.kind === 'manual' && (await optOuts.has({ id: recipient?.id ?? null, login: subjectName }))) {
-				await skippedTriggers.record({
-					trigger_kind: trigger.kind,
-					source: trigger.source,
-					subject_name: subjectName,
-					recipient_user_id: recipient?.id ?? null,
-					requester_user_id: trigger.requester?.id ?? null,
-					reason: 'opted_out',
-				});
+			if (trigger.kind === 'manual' && (await unwanted({ trigger, subjectName, recipient }))) {
+				await recordSkip({ trigger, subjectName, recipient }, 'opted_out');
 				return { status: 'skipped', reason: 'opted_out' };
 			}
 			const { meaning, theme } = await interpretation(subjectName, recipient);
@@ -388,6 +434,14 @@ export function createGenerationService({
 			queue.schedule(() => run({ id, trigger, subjectName, recipient, style, meaning, theme }, 1));
 			return { status: 'accepted', generationId: id };
 		},
+		async knows(messageId) {
+			const row = await db
+				.selectFrom('generations')
+				.select('id')
+				.where('twitch_message_id', '=', messageId)
+				.executeTakeFirst();
+			return row !== undefined;
+		},
 		subscribe(listener) {
 			listeners.add(listener);
 			return () => void listeners.delete(listener);
@@ -408,33 +462,14 @@ export function createGenerationService({
 			};
 
 			for (const row of pending) {
-				if (row.created_at.getTime() < now.getTime() - RESUME_WINDOW_MS) {
-					await giveUp(row.id, 'too old');
-					continue;
-				}
 				const [recipient, requester, gifter] = await Promise.all([
 					knownUser(row.recipient_user_id),
 					knownUser(row.requester_user_id),
 					knownUser(row.gifter_user_id),
 				]);
-				// They may have opted out while this one was waiting.
-				if (await optOuts.has({ id: recipient?.id ?? null, login: row.subject_name })) {
-					await giveUp(row.id, 'recipient opted out');
-					continue;
-				}
 				const trigger = restoreTrigger(row, { recipient, requester, gifter });
 				if (!trigger) {
 					await giveUp(row.id, `cannot restore a ${row.trigger_kind} trigger`);
-					continue;
-				}
-				const made = await db
-					.selectFrom('attempts')
-					.select((eb) => eb.fn.countAll<string>().as('count'))
-					.where('generation_id', '=', row.id)
-					.executeTakeFirstOrThrow();
-				const next = Number(made.count) + 1;
-				if (next > maxAttempts) {
-					await giveUp(row.id, 'no attempts left');
 					continue;
 				}
 				const { meaning } = await interpretation(row.subject_name, recipient);
@@ -447,6 +482,21 @@ export function createGenerationService({
 					meaning,
 					theme: row.theme,
 				};
+				if (await endIfUnwanted(job)) continue;
+				if (row.created_at.getTime() < now.getTime() - RESUME_WINDOW_MS) {
+					await giveUp(row.id, 'too old');
+					continue;
+				}
+				const made = await db
+					.selectFrom('attempts')
+					.select((eb) => eb.fn.countAll<string>().as('count'))
+					.where('generation_id', '=', row.id)
+					.executeTakeFirstOrThrow();
+				const next = Number(made.count) + 1;
+				if (next > maxAttempts) {
+					await giveUp(row.id, 'no attempts left');
+					continue;
+				}
 				logger.info({ generationId: row.id, attempt: next }, 'resuming pending generation');
 				queue.schedule(() => run(job, next));
 			}
