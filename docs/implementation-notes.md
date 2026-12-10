@@ -184,3 +184,14 @@ Decision (found during research): the WebSocket cursor must not be the Generatio
 - New dependencies: `ws`, dev `@types/ws`. Not checked behind a reverse proxy or in the compose stack (the stack files are unchanged; same port).
 - Not done: no `announcements` row with destination `websocket` is written (asked for in #11's note; not in #13's acceptance criteria). The place is the listener next to `createSweatlingFeed` in `core.ts`: record `sent` after `push()` resolves and `failed` when it rejects. `test/mute.test.ts` asserts the full list of rows and would need to filter on `destination = 'twitch'`; whether a push with no client connected counts as `sent` is undecided.
 - New dependencies: `ws`, dev `@types/ws`. Not checked behind a reverse proxy or in the compose stack (the stack files are unchanged; same port).
+
+### From ticket 15 (one-time import, branch `ticket-15`)
+
+- How to run it is in `README.md` ("Import the old bot's data"); the layout is in the repo `CLAUDE.md` (`src/scripts/`). Not run against the real Cloudflare account or a real database by the ticket: the first real run is the Operator's, with `--dry-run` first.
+- No migration: the reserved number 0015 is unused. `generations.image_id` is already unique, and the import skips every image whose ID a Generation already holds, so a second run draws no number from `generation_delivery_seq` either.
+- Imported Generations: `source = 'import'`, `status = 'succeeded'`, `created_at` = `completed_at` = Cloudflare upload time, `delivery_seq` drawn in upload order under the Generation service's advisory lock, no Attempts, no `twitch_message_id`, `style` null unless the old bot was given one. `trigger_kind` is `manual` for the old `custom`, and the old words `subscribing` and `gifting` otherwise (the old bot did not record the notice type), or `unknown`: anything grouping by `trigger_kind` (#14) sees these three extra values.
+- Order matters: run the import before the new bot makes its first Sweatling, or the imported ones get higher `delivery_seq` and are listed as newer.
+- Whatever is already in the database wins (existing Theme, Meaning, list rows), which is what makes a second run a no-op; an Opt-out removed in the new bot would be re-added by a later run.
+- Bot Admins: a given name that is no account is reported and skipped (`bot_admins` has no name-only rows; ticket 9's note). Imported rows have `added_by = 'import'` (`BotAdminsTable['added_by']` widened).
+- The Recipient of an imported Sweatling is whoever holds that login today, which may not be who held it then.
+- A dry run still applies pending migrations (the database check); it writes no data.
