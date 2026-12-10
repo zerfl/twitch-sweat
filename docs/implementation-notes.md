@@ -11,8 +11,8 @@ Working record of the rewrite on branch `rewrite`. Everything an agent needs to 
 
 ## Progress
 
-Merged into `rewrite`: #2, #3, #4, #5, #6, #7, #8, #9, #10, #11, #12, #13, #15.
-In flight when this was last updated: #14.
+Merged into `rewrite`: #2, #3, #4, #5, #6, #7, #8, #9, #10, #11, #12, #13, #14, #15 (all tickets).
+In flight when this was last updated: review of rewrite.
 Not started: nothing.
 After all tickets: code review of `rewrite`, fixes, then close the tickets.
 
@@ -196,6 +196,7 @@ Decision (found during research): the WebSocket cursor must not be the Generatio
 - A process stop writes no `disconnected` rows; use `process_runs` for that.
 - #15 (import): imported Generations have no Attempts, so they add to Generation counts, Styles and top Recipients but not to speed, retry rate or tokens. Their `created_at` decides the period they fall in; set it to the upload time. `speed.generationMs` leaves out `source = 'import'`, whose times say nothing about how long the Generation took.
 - Under load the Postgres test container sometimes fails to start ("Port … not bound after 120000ms"); rerun.
+
 ### From ticket 15 (one-time import, branch `ticket-15`)
 
 - How to run it is in `README.md` ("Import the old bot's data"); the layout is in the repo `CLAUDE.md` (`src/scripts/`). Not run against the real Cloudflare account or a real database by the ticket: the first real run is the Operator's, with `--dry-run` first.
