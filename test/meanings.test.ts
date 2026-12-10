@@ -162,7 +162,7 @@ test('a Sweatling made for a subscription gets the Meaning and the Theme too', a
 	await app.twitch.say(BROADCASTER, '!setmeaning alice a girl chasing a white rabbit');
 	await app.twitch.say(BROADCASTER, '!settheme Underwater disco');
 
-	await app.twitch.notice({ type: 'sub', chatter: alice, tier: '1000', isPrime: false, months: 1 });
+	await app.twitch.notice({ type: 'sub', chatter: alice, tier: '1000', months: 1 });
 	await app.idle();
 
 	const [request] = app.fakes.textModel.requests;

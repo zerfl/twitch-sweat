@@ -1,5 +1,6 @@
 import { sql } from 'kysely';
 import type { Db } from '../../db/database.ts';
+import { createPeople } from '../people.ts';
 import type { Clock } from '../ports.ts';
 import { isTwitchLogin, type TwitchUser } from '../twitch.ts';
 import { classifyImage, type ImageVerdict } from './filter.ts';
@@ -155,21 +156,9 @@ export async function runImport({ db, clock, images, twitch }: ImportDeps, input
 
 	const apply = async (q: Db) => {
 		// Rows about a person reference `users`.
+		const people = createPeople(q, clock);
 		const remember = async (users: TwitchUser[]) => {
-			if (!write || users.length === 0) return;
-			await q
-				.insertInto('users')
-				.values(
-					users.map((user) => ({
-						twitch_user_id: user.id,
-						login: user.login,
-						display_name: user.displayName,
-						first_seen_at: now,
-						last_seen_at: now,
-					})),
-				)
-				.onConflict((oc) => oc.column('twitch_user_id').doNothing())
-				.execute();
+			if (write) await people.remember(...users);
 		};
 
 		const imported = new Set(

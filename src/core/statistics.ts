@@ -1,5 +1,6 @@
 import { sql, type RawBuilder } from 'kysely';
 import type { Db } from '../db/database.ts';
+import { findPerson } from './people.ts';
 import type { Clock } from './ports.ts';
 
 /** Null `from`: no lower bound. Null `to`: now. */
@@ -93,7 +94,6 @@ export interface Summary {
 	commands: { command: string; permitted: number; denied: number }[];
 }
 
-/** Aggregates over what the bot recorded, for dashboards. Everything is computed in SQL on request. */
 export interface PersonStatistics {
 	period: Summary['period'];
 	user: Person;
@@ -109,6 +109,7 @@ export interface PersonStatistics {
 	commands: Summary['commands'];
 }
 
+/** Aggregates over what the bot recorded, for dashboards. Everything is computed in SQL on request. */
 export interface Statistics {
 	summary(request: SummaryRequest): Promise<Summary>;
 	/** By Twitch user ID or current login. Null for someone the bot has never seen. */
@@ -117,14 +118,7 @@ export interface Statistics {
 
 const round = (value: number, digits: number) => Number(value.toFixed(digits));
 
-interface TimingRow {
-	count: number;
-	avg: number | null;
-	p50: number | null;
-	p95: number | null;
-}
-
-const timing = (row: TimingRow | undefined): Timing => ({
+const timing = (row: Timing | undefined): Timing => ({
 	count: row?.count ?? 0,
 	avg: row?.avg == null ? null : round(row.avg, 1),
 	p50: row?.p50 == null ? null : round(row.p50, 1),
@@ -376,18 +370,9 @@ export function createStatistics(db: Db, clock: Clock): Statistics {
 
 	return {
 		async forPerson(idOrLogin, request) {
-			const found = await db
-				.selectFrom('users')
-				.select(['twitch_user_id', 'login', 'display_name'])
-				.where((eb) =>
-					eb.or([eb('twitch_user_id', '=', idOrLogin), eb(eb.fn('lower', ['login']), '=', idOrLogin.toLowerCase())]),
-				)
-				// Same precedence as the Sweatling lists: an ID first, then the latest holder of a login.
-				.orderBy(sql`twitch_user_id = ${idOrLogin}`, 'desc')
-				.orderBy('last_seen_at', 'desc')
-				.executeTakeFirst();
+			const found = await findPerson(db, idOrLogin);
 			if (!found) return null;
-			const id = found.twitch_user_id;
+			const { id } = found;
 			const period: Period = { from: request.from, to: request.to ?? clock.now() };
 			const within = periodFilter(period);
 			const asRecipient = sql`g.recipient_user_id = ${id}`;
@@ -403,7 +388,7 @@ export function createStatistics(db: Db, clock: Clock): Statistics {
 			]);
 			return {
 				period: { from: period.from?.toISOString() ?? null, to: period.to.toISOString() },
-				user: person(found),
+				user: found,
 				received,
 				firstSweatlingAt: span.rows[0]?.first?.toISOString() ?? null,
 				lastSweatlingAt: span.rows[0]?.last?.toISOString() ?? null,

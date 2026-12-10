@@ -133,9 +133,9 @@ function toNotice(event: NotificationEvent): TwitchNotice | undefined {
 	};
 	switch (event.type) {
 		case 'sub':
-			return { ...base, type: 'sub', tier: event.tier, isPrime: event.isPrime, months: event.durationMonths };
+			return { ...base, type: 'sub', tier: event.tier, months: event.durationMonths };
 		case 'resub':
-			return { ...base, type: 'resub', tier: event.tier, isPrime: event.isPrime, months: event.cumulativeMonths };
+			return { ...base, type: 'resub', tier: event.tier, months: event.cumulativeMonths };
 		case 'sub_gift':
 			return {
 				...base,

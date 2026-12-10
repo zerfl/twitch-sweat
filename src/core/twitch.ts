@@ -33,8 +33,8 @@ interface NoticeBase extends Envelope {
  * `months` is the length bought for a `sub` or gifted with a `sub_gift`, and the cumulative total for a `resub`.
  */
 export type TwitchNotice =
-	| (NoticeBase & { type: 'sub'; tier: SubTier; isPrime: boolean; months: number })
-	| (NoticeBase & { type: 'resub'; tier: SubTier; isPrime: boolean; months: number })
+	| (NoticeBase & { type: 'sub'; tier: SubTier; months: number })
+	| (NoticeBase & { type: 'resub'; tier: SubTier; months: number })
 	| (NoticeBase & {
 			type: 'sub_gift';
 			tier: SubTier;

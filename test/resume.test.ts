@@ -137,7 +137,7 @@ const discordConnects = (app: Awaited<ReturnType<typeof bootApp>>) =>
 
 test('a Sweatling made just before a restart but never announced in Twitch chat is announced once Twitch is connected, once', async () => {
 	const app = await bootApp();
-	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', isPrime: false, months: 1 });
+	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', months: 1 });
 	await app.idle();
 	// As after a crash between the success and the Announcement.
 	await app.db.deleteFrom('announcements').where('destination', '=', 'twitch').execute();
@@ -162,7 +162,7 @@ test('a Sweatling made just before a restart but never announced in Twitch chat 
 
 test('a Sweatling never posted to Discord before a restart is posted once Discord is connected, once', async () => {
 	const app = await bootApp();
-	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', isPrime: false, months: 1 });
+	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', months: 1 });
 	await app.idle();
 	await app.db.deleteFrom('announcements').where('destination', '=', 'discord').execute();
 	app.fakes.twitchChat.sent.length = 0;
@@ -187,7 +187,7 @@ test('a Sweatling never posted to Discord before a restart is posted once Discor
 
 test('a Sweatling announced long before the restart is left alone', async () => {
 	const app = await bootApp();
-	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', isPrime: false, months: 1 });
+	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', months: 1 });
 	await app.idle();
 	await app.db.deleteFrom('announcements').execute();
 	app.fakes.twitchChat.sent.length = 0;
@@ -202,7 +202,7 @@ test('a Sweatling announced long before the restart is left alone', async () => 
 test('someone whose pending Generation is given up on at startup gets the apology once Twitch is connected', async () => {
 	const app = await bootApp({ imagesPerMinute: 1 });
 	await app.twitch.say(BROADCASTER, '!aisweatling first');
-	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', isPrime: false, months: 1 });
+	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', months: 1 });
 	await app.discord.dm(OPERATOR_DISCORD_ID, '!generateimage Bob');
 	await app.idle();
 	await app.stop();

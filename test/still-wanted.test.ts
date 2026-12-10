@@ -27,7 +27,7 @@ const nextMinute = async (app: TestApp) => {
 test('someone who opts out while their Generation waits gets no Sweatling, and it counts as skipped, not failed', async () => {
 	const app = await bootWithQueueTaken();
 	const client = await app.ws();
-	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', isPrime: false, months: 1, messageId: 'n-1' });
+	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', months: 1, messageId: 'n-1' });
 	await app.twitch.say(viewer, '!noai');
 	app.fakes.twitchChat.sent.length = 0;
 
@@ -118,7 +118,7 @@ test('a gift from someone banned while its Generation waits makes no Sweatling',
 test('a name-only Opt-out is matched against the Recipient’s login, not their display name', async () => {
 	const app = await bootWithQueueTaken();
 	const localised = { id: '2001', login: 'cheese_wizard', displayName: 'チーズ' };
-	await app.twitch.notice({ type: 'sub', chatter: localised, tier: '1000', isPrime: false, months: 1 });
+	await app.twitch.notice({ type: 'sub', chatter: localised, tier: '1000', months: 1 });
 	await app.db
 		.insertInto('opt_outs')
 		.values({ login: 'cheese_wizard', added_by: 'import', added_at: app.fakes.clock.now() })
@@ -131,7 +131,7 @@ test('a name-only Opt-out is matched against the Recipient’s login, not their 
 
 test('a notice redelivered after the person opted out is not recorded as skipped when it already has a Generation', async () => {
 	const app = await bootApp();
-	const notice = { type: 'sub', chatter: viewer, tier: '1000', isPrime: false, months: 1, messageId: 'n-1' } as const;
+	const notice = { type: 'sub', chatter: viewer, tier: '1000', months: 1, messageId: 'n-1' } as const;
 	await app.twitch.notice(notice);
 	await app.idle();
 	await app.twitch.say(viewer, '!noai');
@@ -143,7 +143,7 @@ test('a notice redelivered after the person opted out is not recorded as skipped
 
 test('a notice whose Generation was skipped is recorded as skipped once, however often it is redelivered', async () => {
 	const app = await bootWithQueueTaken();
-	const notice = { type: 'sub', chatter: viewer, tier: '1000', isPrime: false, months: 1, messageId: 'n-1' } as const;
+	const notice = { type: 'sub', chatter: viewer, tier: '1000', months: 1, messageId: 'n-1' } as const;
 	await app.twitch.notice(notice);
 	await app.twitch.say(viewer, '!noai');
 	await nextMinute(app);

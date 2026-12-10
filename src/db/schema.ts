@@ -106,7 +106,6 @@ export interface MeaningsTable {
 	set_at: Date;
 }
 
-// ticket-7
 /** Shape shared by `opt_outs` and `banned_gifters`. Exactly one of `twitch_user_id` and `login` is set. */
 export interface PersonListTable {
 	id: GeneratedAlways<number>;
@@ -143,7 +142,6 @@ export interface AnnouncementsTable {
 	created_at: Date;
 }
 
-// ticket-14
 export interface CommandInvocationsTable {
 	id: GeneratedAlways<number>;
 	/** Lowercase, without the `!`. */
@@ -175,11 +173,9 @@ export interface Database {
 	process_runs: ProcessRunsTable;
 	twitch_tokens: TwitchTokensTable;
 	users: UsersTable;
-	// ticket-7
 	opt_outs: PersonListTable;
 	banned_gifters: PersonListTable;
 	skipped_triggers: SkippedTriggersTable;
-	// ticket-14
 	command_invocations: CommandInvocationsTable;
 	connection_events: ConnectionEventsTable;
 }

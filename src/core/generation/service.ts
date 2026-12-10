@@ -1,3 +1,4 @@
+import { bareName } from '../names.ts';
 import { sql, type Insertable, type Selectable } from 'kysely';
 import type { Logger } from 'pino';
 import type { Db } from '../../db/database.ts';
@@ -107,7 +108,8 @@ export interface GenerationDeps {
 	skippedTriggers: SkippedTriggers;
 }
 
-interface Job {
+/** A Generation as the service holds it while it runs. */
+interface Generation {
 	id: number;
 	trigger: Trigger;
 	subjectName: string;
@@ -204,11 +206,11 @@ export function createGenerationService({
 		inARow(DATABASE_TRIES, what, generationId, write);
 
 	/** One run of the pipeline: text model, image model, upload. Never rejects; the row says how it went. */
-	const attempt = async (job: Job, number: number): Promise<{ imageId: string } | undefined> => {
+	const attempt = async (generation: Generation, number: number): Promise<{ imageId: string } | undefined> => {
 		const retry = number > 1;
 		const startedAt = clock.now();
 		const record: AttemptRecord = {
-			generation_id: job.id,
+			generation_id: generation.id,
 			number,
 			prompt: null,
 			text_model: null,
@@ -240,10 +242,10 @@ export function createGenerationService({
 		let uploaded: { imageId: string } | undefined;
 		try {
 			const request = buildPrompt({
-				subjectName: job.subjectName,
-				meaning: job.meaning,
-				theme: job.theme,
-				style: job.style,
+				subjectName: generation.subjectName,
+				meaning: generation.meaning,
+				theme: generation.theme,
+				style: generation.style,
 				retry,
 			});
 			const text = await timed('text', () => ports.textModel.complete(request));
@@ -258,25 +260,27 @@ export function createGenerationService({
 			record.image_input_tokens = image.usage?.inputTokens ?? null;
 			record.image_output_tokens = image.usage?.outputTokens ?? null;
 
-			uploaded = await timed('upload', () => upload(image.image, job.id));
+			uploaded = await timed('upload', () => upload(image.image, generation.id));
 			record.outcome = 'succeeded';
 		} catch (err) {
 			record.failure_stage = stage;
 			record.failure_reason = err instanceof Error ? err.message : String(err);
-			logger.warn({ err, generationId: job.id, attempt: number, stage }, 'attempt failed');
+			logger.warn({ err, generationId: generation.id, attempt: number, stage }, 'attempt failed');
 		}
 		record.finished_at = clock.now();
 		// The Attempt happened whether or not its row can be written.
-		await persist('recording the attempt', job.id, () => db.insertInto('attempts').values(record).execute()).catch(
-			(err: unknown) => logger.error({ err, generationId: job.id, attempt: number }, 'attempt not recorded'),
+		await persist('recording the attempt', generation.id, () =>
+			db.insertInto('attempts').values(record).execute(),
+		).catch((err: unknown) =>
+			logger.error({ err, generationId: generation.id, attempt: number }, 'attempt not recorded'),
 		);
 		return uploaded;
 	};
 
-	const succeed = (job: Job, imageId: string) =>
-		persist('recording the success', job.id, () => recordSuccess(job, imageId));
+	const succeed = (generation: Generation, imageId: string) =>
+		persist('recording the success', generation.id, () => recordSuccess(generation, imageId));
 
-	const recordSuccess = (job: Job, imageId: string) =>
+	const recordSuccess = (generation: Generation, imageId: string) =>
 		db.transaction().execute(async (trx) => {
 			// Without the lock a lower number could be committed after a higher one and be missed by a replay.
 			await sql`select pg_advisory_xact_lock(${DELIVERY_SEQ_LOCK})`.execute(trx);
@@ -288,36 +292,40 @@ export function createGenerationService({
 					completed_at: clock.now(),
 					delivery_seq: sql<number>`nextval('generation_delivery_seq')`,
 				})
-				.where('id', '=', job.id)
+				.where('id', '=', generation.id)
 				.returning('delivery_seq')
 				.executeTakeFirstOrThrow();
 			return row.delivery_seq!;
 		});
 
-	const end = (job: Job, status: 'failed' | 'skipped') =>
-		persist(`recording the Generation as ${status}`, job.id, () =>
-			db.updateTable('generations').set({ status, completed_at: clock.now() }).where('id', '=', job.id).execute(),
+	const end = (generation: Generation, status: 'failed' | 'skipped') =>
+		persist(`recording the Generation as ${status}`, generation.id, () =>
+			db
+				.updateTable('generations')
+				.set({ status, completed_at: clock.now() })
+				.where('id', '=', generation.id)
+				.execute(),
 		);
 
-	const finished = (job: Job, result: FinishedGeneration['result']): FinishedGeneration => ({
-		id: job.id,
-		trigger: job.trigger,
-		subjectName: job.subjectName,
-		recipient: job.recipient,
-		style: job.style.keyword,
-		theme: job.theme,
+	const finished = (generation: Generation, result: FinishedGeneration['result']): FinishedGeneration => ({
+		id: generation.id,
+		trigger: generation.trigger,
+		subjectName: generation.subjectName,
+		recipient: generation.recipient,
+		style: generation.style.keyword,
+		theme: generation.theme,
 		result,
 	});
 
 	/** Listeners are told side by side: a slow or failing one does not hold up the others. */
-	const tell = async (job: Job, result: FinishedGeneration['result']) => {
-		const generation = finished(job, result);
+	const tell = async (generation: Generation, result: FinishedGeneration['result']) => {
+		const told = finished(generation, result);
 		await Promise.all(
 			[...listeners].map(async (listener) => {
 				try {
-					await listener(generation);
+					await listener(told);
 				} catch (err) {
-					logger.error({ err, generationId: job.id }, 'generation listener failed');
+					logger.error({ err, generationId: generation.id }, 'generation listener failed');
 				}
 			}),
 		);
@@ -334,7 +342,7 @@ export function createGenerationService({
 		trigger,
 		subjectName,
 		recipient,
-	}: Pick<Job, 'trigger' | 'subjectName' | 'recipient'>): Promise<Unwanted | null> => {
+	}: Pick<Generation, 'trigger' | 'subjectName' | 'recipient'>): Promise<Unwanted | null> => {
 		// A name-only row holds a login, which a display name need not match.
 		if (await optOuts.has({ id: recipient?.id ?? null, login: recipient?.login ?? subjectName })) return 'opted_out';
 		const gift = trigger.kind === 'sub_gift' || trigger.kind === 'community_sub_gift';
@@ -343,7 +351,7 @@ export function createGenerationService({
 	};
 
 	const recordSkip = (
-		{ trigger, subjectName, recipient }: Pick<Job, 'trigger' | 'subjectName' | 'recipient'>,
+		{ trigger, subjectName, recipient }: Pick<Generation, 'trigger' | 'subjectName' | 'recipient'>,
 		reason: Unwanted,
 	) =>
 		skippedTriggers.record({
@@ -359,17 +367,17 @@ export function createGenerationService({
 		});
 
 	/** Ends the Generation as skipped when it is no longer wanted, and says why. Subscribers are not told. */
-	const skipIfUnwanted = async (job: Job): Promise<Unwanted | null> => {
-		const reason = await unwanted(job);
+	const skipIfUnwanted = async (generation: Generation): Promise<Unwanted | null> => {
+		const reason = await unwanted(generation);
 		if (!reason) return null;
-		await end(job, 'skipped');
-		await recordSkip(job, reason);
-		logger.info({ generationId: job.id, reason }, 'generation skipped: no longer wanted');
+		await end(generation, 'skipped');
+		await recordSkip(generation, reason);
+		logger.info({ generationId: generation.id, reason }, 'generation skipped: no longer wanted');
 		return reason;
 	};
 
 	/** A stored Generation as it was when submitted. Undefined when the row does not hold enough to rebuild its Trigger. */
-	const rebuild = async (row: Selectable<GenerationsTable>): Promise<Job | undefined> => {
+	const rebuild = async (row: Selectable<GenerationsTable>): Promise<Generation | undefined> => {
 		const [recipient, requester, gifter] = await Promise.all([
 			knownUser(row.recipient_user_id),
 			knownUser(row.requester_user_id),
@@ -389,37 +397,37 @@ export function createGenerationService({
 	};
 
 	/** Makes Attempt `number`; when it fails and Attempts remain, the Retry goes back through the queue. */
-	const run = async (job: Job, number: number) => {
+	const run = async (generation: Generation, number: number) => {
 		try {
-			const reason = await skipIfUnwanted(job);
+			const reason = await skipIfUnwanted(generation);
 			if (reason) {
-				await tell(job, { status: 'skipped', reason });
+				await tell(generation, { status: 'skipped', reason });
 				return;
 			}
-			const uploaded = await attempt(job, number);
+			const uploaded = await attempt(generation, number);
 			if (uploaded) {
-				const deliverySeq = await succeed(job, uploaded.imageId);
-				logger.info({ generationId: job.id, imageId: uploaded.imageId }, 'generation succeeded');
-				await tell(job, {
+				const deliverySeq = await succeed(generation, uploaded.imageId);
+				logger.info({ generationId: generation.id, imageId: uploaded.imageId }, 'generation succeeded');
+				await tell(generation, {
 					status: 'succeeded',
 					imageId: uploaded.imageId,
 					imageUrl: ports.imageHost.url(uploaded.imageId),
 					deliverySeq,
 				});
 			} else if (number < maxAttempts) {
-				queue.schedule(() => run(job, number + 1));
+				queue.schedule(() => run(generation, number + 1));
 			} else {
-				await end(job, 'failed');
-				await tell(job, { status: 'failed' });
+				await end(generation, 'failed');
+				await tell(generation, { status: 'failed' });
 			}
 		} catch (err) {
 			// Left pending in the database; the next start resumes it or gives up on it.
-			logger.error({ err, generationId: job.id }, 'generation not completed');
+			logger.error({ err, generationId: generation.id }, 'generation not completed');
 		}
 	};
 
 	const manualSubject = async (trigger: ManualTrigger): Promise<Subject> => {
-		const subjectName = trigger.name.replace(/^@/, '');
+		const subjectName = bareName(trigger.name);
 		const recipient = await ports.twitchUsers.lookupByLogin(subjectName).catch((err: unknown) => {
 			throw new RecipientLookupError(subjectName, err);
 		});
@@ -516,11 +524,11 @@ export function createGenerationService({
 				.execute();
 			const found: FinishedGeneration[] = [];
 			for (const row of rows) {
-				const job = await rebuild(row);
-				if (!job) continue;
+				const generation = await rebuild(row);
+				if (!generation) continue;
 				found.push(
 					finished(
-						job,
+						generation,
 						row.status === 'succeeded' && row.image_id !== null && row.delivery_seq !== null
 							? {
 									status: 'succeeded',
@@ -545,8 +553,8 @@ export function createGenerationService({
 			const ended: FinishedGeneration[] = [];
 
 			for (const row of pending) {
-				const job = await rebuild(row);
-				if (!job) {
+				const generation = await rebuild(row);
+				if (!generation) {
 					await db
 						.updateTable('generations')
 						.set({ status: 'failed', completed_at: now })
@@ -558,9 +566,9 @@ export function createGenerationService({
 					);
 					continue;
 				}
-				const reason = await skipIfUnwanted(job);
+				const reason = await skipIfUnwanted(generation);
 				if (reason) {
-					ended.push(finished(job, { status: 'skipped', reason }));
+					ended.push(finished(generation, { status: 'skipped', reason }));
 					continue;
 				}
 				const made = await db
@@ -571,16 +579,16 @@ export function createGenerationService({
 				const next = Number(made.count) + 1;
 				const tooOld = row.created_at.getTime() < now.getTime() - RESUME_WINDOW_MS;
 				if (tooOld || next > maxAttempts) {
-					await end(job, 'failed');
+					await end(generation, 'failed');
 					logger.warn(
 						{ generationId: row.id },
 						`pending generation given up on: ${tooOld ? 'too old' : 'no attempts left'}`,
 					);
-					ended.push(finished(job, { status: 'failed' }));
+					ended.push(finished(generation, { status: 'failed' }));
 					continue;
 				}
 				logger.info({ generationId: row.id, attempt: next }, 'resuming pending generation');
-				queue.schedule(() => run(job, next));
+				queue.schedule(() => run(generation, next));
 			}
 			return ended;
 		},

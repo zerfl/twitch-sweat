@@ -24,7 +24,6 @@ export interface CommandDeps {
 	generations: GenerationService;
 	settings: Settings;
 	meanings: Meanings;
-	// ticket-7
 	optOuts: PersonList;
 	bannedGifters: PersonList;
 	twitchUsers: TwitchUsers;
@@ -46,12 +45,12 @@ export function createChatCommands(deps: CommandDeps): ChatCommandRunner {
 		quack,
 		...adminCommands(botAdmins),
 		aisweatling(generations),
-		// ticket-7
 		...optOutCommands(deps.optOuts),
 		...banCommands(deps),
+		...themeCommands(deps.settings),
+		...meaningCommands(deps.meanings),
+		...muteCommands(deps.settings),
 	];
-	commands.push(...themeCommands(deps.settings), ...meaningCommands(deps.meanings));
-	commands.push(...muteCommands(deps.settings));
 	const byName = new Map(commands.map((command) => [command.name, command]));
 
 	return async (message) => {

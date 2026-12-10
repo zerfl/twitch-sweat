@@ -1,4 +1,5 @@
 import type { Db } from '../db/database.ts';
+import { bareName, noSuchUser } from './names.ts';
 import type { People } from './people.ts';
 import type { Clock, TwitchUsers } from './ports.ts';
 import type { TwitchUser } from './twitch.ts';
@@ -12,6 +13,26 @@ export type AddResult =
 export type RemoveResult =
 	| { outcome: 'removed' | 'not_admin' | 'is_broadcaster'; user: TwitchUser }
 	| { outcome: 'unknown_user' | 'not_allowed' };
+
+/** What to tell whoever asked for the change; nothing for someone who may not make it. */
+export function adminChangeReply(result: AddResult | RemoveResult, name: string): string | undefined {
+	switch (result.outcome) {
+		case 'added':
+			return `${result.user.displayName} is now a Bot Admin.`;
+		case 'already_admin':
+			return `${result.user.displayName} is already a Bot Admin.`;
+		case 'removed':
+			return `${result.user.displayName} is no longer a Bot Admin.`;
+		case 'not_admin':
+			return `${result.user.displayName} is not a Bot Admin.`;
+		case 'is_broadcaster':
+			return 'The Broadcaster is always a Bot Admin.';
+		case 'unknown_user':
+			return noSuchUser(name);
+		case 'not_allowed':
+			return undefined;
+	}
+}
 
 /** The Bot Admin list and every rule about who may change it. */
 export interface BotAdmins {
@@ -42,7 +63,7 @@ export function createBotAdmins({ db, clock, twitchUsers, people, broadcasterId 
 
 	const isBroadcaster = (actor: Actor) => actor.kind === 'twitch_user' && actor.user.id === broadcasterId;
 
-	const login = (name: string) => name.trim().replace(/^@/, '').toLowerCase();
+	const login = (name: string) => bareName(name).toLowerCase();
 
 	// A Bot Admin whose account no longer resolves is still removable by the name they were last seen under.
 	const adminLastSeenAs = async (name: string): Promise<TwitchUser | undefined> => {

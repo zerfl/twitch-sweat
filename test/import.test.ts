@@ -147,7 +147,7 @@ test('a dry run reports what a real run would do and writes nothing', async () =
 	expect(real.summary.images.imported).toBe(2);
 });
 
-const sub = (chatter: typeof viewer) => ({ type: 'sub', chatter, tier: '1000', isPrime: false, months: 1 }) as const;
+const sub = (chatter: typeof viewer) => ({ type: 'sub', chatter, tier: '1000', months: 1 }) as const;
 
 test('an imported Opt-out follows the account through a rename', async () => {
 	const app = await bootWithEveryone();

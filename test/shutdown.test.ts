@@ -43,7 +43,7 @@ test('a Trigger that arrives during shutdown is kept and made after the restart'
 	await app.twitch.say(BROADCASTER, '!aisweatling Bob');
 
 	const stopped = app.stop();
-	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', isPrime: false, months: 1 });
+	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', months: 1 });
 	slow.release();
 	await stopped;
 	expect(await statuses(app)).toEqual([

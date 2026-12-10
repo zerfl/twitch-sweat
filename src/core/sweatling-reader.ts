@@ -1,5 +1,5 @@
-import { sql } from 'kysely';
 import type { Db } from '../db/database.ts';
+import { findPerson } from './people.ts';
 import type { ImageHost } from './ports.ts';
 import { sweatlingRows, toSweatling, type Sweatling } from './sweatling.ts';
 
@@ -46,20 +46,13 @@ export function createSweatlingReader(db: Db, imageHost: ImageHost): SweatlingRe
 		recent: (request) => page(sweatlingRows(db), request),
 		async forPerson(idOrLogin, request) {
 			const name = idOrLogin.toLowerCase();
-			const person = await db
-				.selectFrom('users')
-				.select('twitch_user_id')
-				.where((eb) => eb.or([eb('twitch_user_id', '=', idOrLogin), eb(eb.fn('lower', ['login']), '=', name)]))
-				// An ID wins over a login made of the same digits; a login passed on wins for its latest holder.
-				.orderBy(sql`twitch_user_id = ${idOrLogin}`, 'desc')
-				.orderBy('last_seen_at', 'desc')
-				.executeTakeFirst();
+			const person = await findPerson(db, idOrLogin);
 			const rows = sweatlingRows(db).where((eb) => {
 				const nameOnly = eb.and([
 					eb('g.recipient_user_id', 'is', null),
 					eb(eb.fn('lower', ['g.subject_name']), '=', name),
 				]);
-				return person ? eb.or([eb('g.recipient_user_id', '=', person.twitch_user_id), nameOnly]) : nameOnly;
+				return person ? eb.or([eb('g.recipient_user_id', '=', person.id), nameOnly]) : nameOnly;
 			});
 			return page(rows, request);
 		},

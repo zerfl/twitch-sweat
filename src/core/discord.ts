@@ -1,6 +1,6 @@
 import type { Logger } from 'pino';
 import type { Announcements } from './announcements.ts';
-import type { BotAdmins } from './bot-admins.ts';
+import { adminChangeReply, type BotAdmins } from './bot-admins.ts';
 import type { CommandInvocations } from './command-invocations.ts';
 import type { FinishedGeneration, GenerationListener, GenerationService } from './generation/service.ts';
 import { thankedFor } from './generation/subscription.ts';
@@ -34,8 +34,6 @@ export interface DiscordInterface {
 const unable = (name: string) => `Unable to generate image for ${name}`;
 
 const optedOut = (name: string) => `${name} has opted out of Sweatlings.`;
-
-const noSuchUser = (name: string) => `There is no Twitch user named ${name.replace(/^@/, '')}.`;
 
 function announcement({ trigger, subjectName }: FinishedGeneration, imageUrl: string): string {
 	if (trigger.kind === 'manual' && trigger.source === 'twitch' && trigger.requester) {
@@ -92,32 +90,14 @@ export function createDiscordInterface({
 		async '!addadmin'(args) {
 			const name = args.split(/\s+/)[0];
 			if (!name) return tellOperator('Usage: !addadmin <name>');
-			const result = await botAdmins.add({ kind: 'operator' }, name);
-			switch (result.outcome) {
-				case 'added':
-					return tellOperator(`${result.user.displayName} is now a Bot Admin.`);
-				case 'already_admin':
-					return tellOperator(`${result.user.displayName} is already a Bot Admin.`);
-				case 'unknown_user':
-				case 'not_allowed':
-					return tellOperator(noSuchUser(name));
-			}
+			const reply = adminChangeReply(await botAdmins.add({ kind: 'operator' }, name), name);
+			if (reply) await tellOperator(reply);
 		},
 		async '!deladmin'(args) {
 			const name = args.split(/\s+/)[0];
 			if (!name) return tellOperator('Usage: !deladmin <name>');
-			const result = await botAdmins.remove({ kind: 'operator' }, name);
-			switch (result.outcome) {
-				case 'removed':
-					return tellOperator(`${result.user.displayName} is no longer a Bot Admin.`);
-				case 'not_admin':
-					return tellOperator(`${result.user.displayName} is not a Bot Admin.`);
-				case 'is_broadcaster':
-					return tellOperator('The Broadcaster is always a Bot Admin.');
-				case 'unknown_user':
-				case 'not_allowed':
-					return tellOperator(noSuchUser(name));
-			}
+			const reply = adminChangeReply(await botAdmins.remove({ kind: 'operator' }, name), name);
+			if (reply) await tellOperator(reply);
 		},
 	};
 
@@ -144,7 +124,6 @@ export function createDiscordInterface({
 		async handleDm({ authorId, text }) {
 			const [, name = '', args = ''] = /^(\S*)\s*([\s\S]*)$/.exec(text.trim()) ?? [];
 			const command = Object.hasOwn(commands, name) ? commands[name] : undefined;
-			// ticket-14
 			if (command) {
 				await commandInvocations.record({
 					command: name.slice(1),

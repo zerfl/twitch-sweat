@@ -1,3 +1,4 @@
+import { bareName } from '../names.ts';
 export type ImageVerdict =
 	| {
 			keep: true;
@@ -25,7 +26,7 @@ export function classifyImage(meta: unknown, broadcasterLogin: string): ImageVer
 	const trigger = text(fields.trigger).toLowerCase();
 	if (trigger === 'test') return { keep: false, reason: 'test' };
 
-	const subjectName = text(fields.target).replace(/^@/, '');
+	const subjectName = bareName(text(fields.target));
 	if (subjectName === '') return { keep: false, reason: 'no_name' };
 
 	return {

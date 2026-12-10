@@ -1,3 +1,4 @@
+import { bareName } from './names.ts';
 import { sql, type ExpressionBuilder } from 'kysely';
 import type { Db } from '../db/database.ts';
 import type { Database } from '../db/schema.ts';
@@ -25,11 +26,9 @@ export interface MeaningsDeps {
 }
 
 export function createMeanings({ db, clock, twitchUsers, people }: MeaningsDeps): Meanings {
-	const bare = (name: string) => name.trim().replace(/^@/, '');
-
 	// Rows for the account and rows left under the bare name before it was an account.
 	const keyedBy = (name: string, account: TwitchUser | null) => (eb: ExpressionBuilder<Database, 'meanings'>) => {
-		const byName = eb('name', '=', bare(name).toLowerCase());
+		const byName = eb('name', '=', bareName(name).toLowerCase());
 		return account ? eb.or([byName, eb('twitch_user_id', '=', account.id)]) : byName;
 	};
 
@@ -46,13 +45,13 @@ export function createMeanings({ db, clock, twitchUsers, people }: MeaningsDeps)
 		find,
 
 		async get(name) {
-			return find(name, await twitchUsers.lookupByLogin(bare(name)));
+			return find(name, await twitchUsers.lookupByLogin(bareName(name)));
 		},
 
 		async set(name, meaning, setBy) {
-			const account = await twitchUsers.lookupByLogin(bare(name));
+			const account = await twitchUsers.lookupByLogin(bareName(name));
 			if (account) await people.remember(account);
-			const lowercase = bare(name).toLowerCase();
+			const lowercase = bareName(name).toLowerCase();
 			const replaced = { meaning, set_by_user_id: setBy.id, set_at: clock.now() };
 			// One statement, so two at once cannot collide: the later one wins.
 			await db
@@ -70,7 +69,7 @@ export function createMeanings({ db, clock, twitchUsers, people }: MeaningsDeps)
 		},
 
 		async remove(name) {
-			const account = await twitchUsers.lookupByLogin(bare(name));
+			const account = await twitchUsers.lookupByLogin(bareName(name));
 			const deleted = await db.deleteFrom('meanings').where(keyedBy(name, account)).returning('id').execute();
 			return deleted.length > 0;
 		},

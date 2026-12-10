@@ -1,3 +1,4 @@
+import { bareName } from '../names.ts';
 import type { PersonList } from '../person-list.ts';
 import type { TwitchUsers } from '../ports.ts';
 import type { People } from '../people.ts';
@@ -36,7 +37,7 @@ export interface BanCommandDeps {
 export function banCommands({ bannedGifters, twitchUsers, people }: BanCommandDeps): Command[] {
 	const named = (args: string) => {
 		const words = args.split(/\s+/).filter(Boolean);
-		return words.length === 1 ? words[0]!.replace(/^@/, '') : undefined;
+		return words.length === 1 ? bareName(words[0]!) : undefined;
 	};
 
 	const bangifter: Command = {

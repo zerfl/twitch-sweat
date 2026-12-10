@@ -14,7 +14,6 @@ test('a sub makes a Sweatling for the chatter and thanks them for subscribing', 
 		type: 'sub',
 		chatter: viewer,
 		tier: '2000',
-		isPrime: false,
 		months: 3,
 		messageId: 'notice-sub-1',
 	});
@@ -44,9 +43,9 @@ test('a sub makes a Sweatling for the chatter and thanks them for subscribing', 
 test('a resub makes a new Sweatling each time, with the cumulative months', async () => {
 	const app = await bootApp();
 
-	await app.twitch.notice({ type: 'resub', chatter: viewer, tier: '1000', isPrime: true, months: 14 });
+	await app.twitch.notice({ type: 'resub', chatter: viewer, tier: '1000', months: 14 });
 	await app.idle();
-	await app.twitch.notice({ type: 'resub', chatter: viewer, tier: '1000', isPrime: true, months: 15 });
+	await app.twitch.notice({ type: 'resub', chatter: viewer, tier: '1000', months: 15 });
 	await app.idle();
 
 	expect(await generations(app)).toMatchObject([
@@ -220,7 +219,6 @@ test('subs that happened in another channel of a shared chat make nothing', asyn
 		type: 'sub',
 		chatter: viewer,
 		tier: '1000',
-		isPrime: false,
 		months: 1,
 		sourceBroadcasterId: '9999',
 	});
@@ -236,7 +234,6 @@ test('a notice delivered twice makes one Generation and one Announcement', async
 		type: 'sub',
 		chatter: viewer,
 		tier: '1000',
-		isPrime: false,
 		months: 1,
 		messageId: 'delivered-twice',
 	} as const;

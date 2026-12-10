@@ -7,8 +7,7 @@ import { BROADCASTER } from './harness/twitch.ts';
 const viewer = { id: '2001', login: 'cheese_wizard', displayName: 'Cheese_Wizard' };
 const [channelA, channelB] = DISCORD_CHANNELS as [string, string];
 
-const subscribes = (app: TestApp) =>
-	app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', isPrime: false, months: 1 });
+const subscribes = (app: TestApp) => app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', months: 1 });
 
 test('a succeeded Generation is recorded once per destination: Twitch, each Discord channel, WebSocket clients', async () => {
 	const app = await bootApp();

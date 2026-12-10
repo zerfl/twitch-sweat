@@ -111,7 +111,6 @@ export function createCore({
 	const settings = createSettings(db, ports.clock);
 	const meanings = createMeanings({ db, clock: ports.clock, twitchUsers: ports.twitchUsers, people });
 	const interpretation = createInterpretation({ meanings, settings });
-	// ticket-7
 	const optOuts = createPersonList(db, ports.clock, 'opt_outs');
 	const bannedGifters = createPersonList(db, ports.clock, 'banned_gifters');
 	const skippedTriggers = createSkippedTriggers(db, ports.clock, logger);
@@ -130,7 +129,6 @@ export function createCore({
 	const announcements = createAnnouncements(db, ports.clock, logger);
 	const twitchAnnouncer = createTwitchAnnouncer({ chat, settings, announcements });
 	generations.subscribe(twitchAnnouncer);
-	// ticket-14
 	const commandInvocations = createCommandInvocations(db, ports.clock, logger);
 	const discordInterface = createDiscordInterface({
 		discord: ports.discord,
@@ -249,7 +247,6 @@ export function createCore({
 			if (notice.type === 'sub_gift') seen.push(notice.recipient);
 			await people.remember(...seen);
 
-			// ticket-6: subscription notices become Triggers.
 			const { chatter } = notice;
 			const decision = decideTrigger(notice, {
 				chatterOptedOut: chatter !== null && (await optOuts.has(chatter)),

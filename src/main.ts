@@ -26,7 +26,6 @@ const db = createDatabase(config.DATABASE_URL);
 try {
 	await waitForDatabase(db, logger);
 
-	// Real adapters for each port go here.
 	const twitch = config.TWITCH_ENABLED
 		? createTwitchAdapter({
 				clientId: config.TWITCH_CLIENT_ID,

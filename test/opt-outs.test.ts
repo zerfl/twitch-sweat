@@ -13,12 +13,12 @@ test('!noai and !yesai set and clear the caller’s Opt-out and confirm in chat'
 	const app = await bootApp();
 
 	await app.twitch.say(viewer, '!noai');
-	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', isPrime: false, months: 1 });
+	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', months: 1 });
 	await app.idle();
 	expect(await generations(app)).toEqual([]);
 
 	await app.twitch.say(viewer, '!yesai');
-	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', isPrime: false, months: 1 });
+	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', months: 1 });
 	await app.idle();
 	expect(await generations(app)).toMatchObject([{ recipient_user_id: '2001', status: 'succeeded' }]);
 
@@ -42,8 +42,8 @@ test('saying !noai twice still takes one !yesai to undo', async () => {
 });
 
 const ownNotices: NoticeInput[] = [
-	{ type: 'sub', chatter: viewer, tier: '1000', isPrime: false, months: 1 },
-	{ type: 'resub', chatter: viewer, tier: '1000', isPrime: false, months: 7 },
+	{ type: 'sub', chatter: viewer, tier: '1000', months: 1 },
+	{ type: 'resub', chatter: viewer, tier: '1000', months: 7 },
 	{ type: 'gift_paid_upgrade', chatter: viewer },
 	{ type: 'prime_paid_upgrade', chatter: viewer, tier: '1000' },
 	{ type: 'pay_it_forward', chatter: viewer },
@@ -97,8 +97,8 @@ test('an Opt-out survives a name change, and the old name is free for someone el
 	const newcomer = { id: '2002', login: 'cheese_wizard', displayName: 'Cheese_Wizard' };
 	await app.twitch.say(viewer, '!noai');
 
-	await app.twitch.notice({ type: 'resub', chatter: renamed, tier: '1000', isPrime: false, months: 2 });
-	await app.twitch.notice({ type: 'sub', chatter: newcomer, tier: '1000', isPrime: false, months: 1 });
+	await app.twitch.notice({ type: 'resub', chatter: renamed, tier: '1000', months: 2 });
+	await app.twitch.notice({ type: 'sub', chatter: newcomer, tier: '1000', months: 1 });
 	await app.idle();
 
 	expect(await generations(app)).toMatchObject([{ recipient_user_id: '2002' }]);
@@ -110,7 +110,7 @@ test('!yesai under a new name clears the Opt-out made under the old one', async 
 	await app.twitch.say(viewer, '!noai');
 
 	await app.twitch.say(renamed, '!yesai');
-	await app.twitch.notice({ type: 'sub', chatter: renamed, tier: '1000', isPrime: false, months: 1 });
+	await app.twitch.notice({ type: 'sub', chatter: renamed, tier: '1000', months: 1 });
 	await app.idle();
 
 	expect(await generations(app)).toMatchObject([{ subject_name: 'Curd_Sorcerer', status: 'succeeded' }]);
@@ -200,7 +200,7 @@ test('a name-only Opt-out blocks that name for subscriptions and Manual Generati
 	const app = await bootApp();
 	await nameOnlyOptOut(app, 'cheese_wizard');
 
-	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', isPrime: false, months: 1 });
+	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', months: 1 });
 	await app.twitch.say(BROADCASTER, '!aisweatling Cheese_Wizard');
 	await app.idle();
 	expect(await generations(app)).toEqual([]);
@@ -210,7 +210,7 @@ test('a name-only Opt-out blocks that name for subscriptions and Manual Generati
 	]);
 
 	await app.twitch.say(viewer, '!yesai');
-	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', isPrime: false, months: 1 });
+	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', months: 1 });
 	await app.idle();
 	expect(await generations(app)).toHaveLength(1);
 });

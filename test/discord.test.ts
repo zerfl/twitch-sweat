@@ -23,7 +23,7 @@ test('a subscription-triggered Sweatling is posted to Discord with thanks for su
 	const subscriber = { id: '2001', login: 'cheese_wizard', displayName: 'Cheese_Wizard' };
 	const gifter = { id: '3001', login: 'big_spender', displayName: 'Big_Spender' };
 
-	await app.twitch.notice({ type: 'sub', chatter: subscriber, tier: '1000', isPrime: false, months: 1 });
+	await app.twitch.notice({ type: 'sub', chatter: subscriber, tier: '1000', months: 1 });
 	await app.idle();
 	await app.twitch.notice({
 		type: 'community_sub_gift',
@@ -69,7 +69,6 @@ test('each Discord Announcement is recorded per channel as sent or failed, and M
 		type: 'sub',
 		chatter: { id: '2001', login: 'cheese_wizard', displayName: 'Cheese_Wizard' },
 		tier: '1000',
-		isPrime: false,
 		months: 1,
 	});
 	await app.idle();

@@ -71,7 +71,7 @@ test('a ban follows the Gifter through a name change, and does not fall on whoev
 test('a Banned Gifter still gets a Sweatling for their own sub', async () => {
 	const app = await bootWithBan();
 
-	await app.twitch.notice({ type: 'resub', chatter: gifter, tier: '1000', isPrime: false, months: 4 });
+	await app.twitch.notice({ type: 'resub', chatter: gifter, tier: '1000', months: 4 });
 	await app.idle();
 
 	expect(await generations(app)).toMatchObject([{ trigger_kind: 'resub', recipient_user_id: '3001' }]);

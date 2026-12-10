@@ -6,7 +6,7 @@ const viewer = { id: '2001', login: 'cheese_wizard', displayName: 'Cheese_Wizard
 const other = { id: '2002', login: 'lucky_duck', displayName: 'Lucky_Duck' };
 
 const subscribes = (app: TestApp, chatter = viewer) =>
-	app.twitch.notice({ type: 'sub', chatter, tier: '1000', isPrime: false, months: 1 });
+	app.twitch.notice({ type: 'sub', chatter, tier: '1000', months: 1 });
 
 const announcements = (app: TestApp) =>
 	app.db

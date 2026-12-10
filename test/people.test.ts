@@ -57,7 +57,7 @@ test('everyone named in a subscription notice is stored, except an anonymous Gif
 	const gifter = { id: '3001', login: 'gifter', displayName: 'Gifter' };
 	const recipient = { id: '3002', login: 'lucky', displayName: 'Lucky' };
 
-	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', isPrime: false, months: 1 });
+	await app.twitch.notice({ type: 'sub', chatter: viewer, tier: '1000', months: 1 });
 	await app.twitch.notice({ type: 'sub_gift', chatter: gifter, tier: '1000', recipient, communityGiftId: null });
 	await app.twitch.notice({
 		type: 'sub_gift',
@@ -70,7 +70,6 @@ test('everyone named in a subscription notice is stored, except an anonymous Gif
 		type: 'sub',
 		chatter: { id: '4001', login: 'elsewhere', displayName: 'Elsewhere' },
 		tier: '1000',
-		isPrime: false,
 		months: 1,
 		sourceBroadcasterId: '9999',
 	});

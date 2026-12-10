@@ -104,7 +104,7 @@ A Sweatling:
 ```
 
 - `uptime`: a process run counts as up from its start to its clean stop, or to its last heartbeat (every 30 s) if it crashed; the still-running one counts up to its last heartbeat. Without `from` the period starts at the first recorded start. `connections` counts the connects and disconnects of the Twitch and Discord connections.
-- Generations, and the Attempts, speed, tokens and Styles that belong to them, are counted in the period the Generation was created in. Skipped Triggers, Announcements and commands are counted by their own time.
+- Generations, and the Attempts, speed, tokens and Styles that belong to them, are counted in the period the Generation was created in. Skipped Triggers, Announcements and commands are counted by their own time. A Generation that ended as skipped (its Recipient opted out, or its Gifter was banned, before an Attempt was due) is not in `generations` or `speed`; it shows up under `skippedTriggers`.
 - `retryRate`: the share of the Generations that ran at all which needed more than one Attempt. `retries` counts the Attempts after the first.
 - `speed`: milliseconds; each stage over every Attempt that reached it, `generationMs` from Trigger to success or final failure. `avg`, `p50` and `p95` are `null` when `count` is 0.
 - `topRecipients` ranks by Sweatlings received (succeeded Generations); `topGifters` by subs gifted: the size of each mass gift plus every single gifted sub, whether or not its recipient got a Sweatling (opted out, Banned Gifter). `anonymousGifts` is the same count for Gifters Twitch does not name.
@@ -154,7 +154,7 @@ Outside Docker: `pnpm import:old-data /path/to/old/data --admins login1,login2 -
 - `--dry-run` prints the summary of what would be imported and writes no data. Read it, then run the same command without it.
 - `--admins` is the old `TWITCH_ADMINS` list. A name that is no longer a Twitch account cannot be a Bot Admin and is listed in the summary.
 - `--broadcaster <login>` is only needed if the channel was renamed: the old bot stored the Broadcaster's login, and by default the current login of `TWITCH_BROADCASTER_ID` is used.
-- It needs `DATABASE_URL`, `TWITCH_BROADCASTER_ID`, `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (the token must be allowed to read Images). The bot account does not have to be authorized.
+- It needs `DATABASE_URL`, `TWITCH_BROADCASTER_ID`, `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (the token must be allowed to read Images), validated as the bot validates them. The bot account does not have to be authorized.
 - The database is checked first, and pending migrations are applied, also on a dry run. Everything else is written in one transaction: a failed run leaves nothing behind.
 - Names are resolved to Twitch accounts. An Opt-out, Banned Gifter or Meaning whose name is no longer an account is kept under the name, and such an Opt-out still blocks whoever uses that name.
 - Running it again adds nothing. What is already in the database wins: an existing Theme or Meaning is not replaced, and an Opt-out someone removed in the new bot comes back if the import is run afterwards, so do not run it again once the bot is in use.

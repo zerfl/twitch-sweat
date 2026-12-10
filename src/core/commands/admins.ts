@@ -1,50 +1,27 @@
-import type { BotAdmins } from '../bot-admins.ts';
+import { adminChangeReply, type BotAdmins } from '../bot-admins.ts';
+import type { TwitchUser } from '../twitch.ts';
 import type { Command } from './command.ts';
 
-const noSuchUser = (name: string) => `There is no Twitch user named ${name.replace(/^@/, '')}.`;
-
 export function adminCommands(botAdmins: BotAdmins): Command[] {
-	const addadmin: Command = {
-		name: 'addadmin',
-		permission: 'bot_admin',
-		async run({ caller, args }) {
+	const change =
+		(command: string, apply: (caller: TwitchUser, name: string) => ReturnType<BotAdmins['add' | 'remove']>) =>
+		async ({ caller, args }: Parameters<Command['run']>[0]) => {
 			const name = args.split(/\s+/)[0];
-			if (!name) return `@${caller.login} Usage: !addadmin <name>`;
-			const result = await botAdmins.add({ kind: 'twitch_user', user: caller }, name);
-			switch (result.outcome) {
-				case 'added':
-					return `@${caller.login} ${result.user.displayName} is now a Bot Admin.`;
-				case 'already_admin':
-					return `@${caller.login} ${result.user.displayName} is already a Bot Admin.`;
-				case 'unknown_user':
-					return `@${caller.login} ${noSuchUser(name)}`;
-				case 'not_allowed':
-					return undefined;
-			}
-		},
-	};
+			if (!name) return `@${caller.login} Usage: !${command} <name>`;
+			const reply = adminChangeReply(await apply(caller, name), name);
+			return reply && `@${caller.login} ${reply}`;
+		};
 
-	const deladmin: Command = {
-		name: 'deladmin',
-		permission: 'broadcaster',
-		async run({ caller, args }) {
-			const name = args.split(/\s+/)[0];
-			if (!name) return `@${caller.login} Usage: !deladmin <name>`;
-			const result = await botAdmins.remove({ kind: 'twitch_user', user: caller }, name);
-			switch (result.outcome) {
-				case 'removed':
-					return `@${caller.login} ${result.user.displayName} is no longer a Bot Admin.`;
-				case 'not_admin':
-					return `@${caller.login} ${result.user.displayName} is not a Bot Admin.`;
-				case 'is_broadcaster':
-					return `@${caller.login} The Broadcaster is always a Bot Admin.`;
-				case 'unknown_user':
-					return `@${caller.login} ${noSuchUser(name)}`;
-				case 'not_allowed':
-					return undefined;
-			}
+	return [
+		{
+			name: 'addadmin',
+			permission: 'bot_admin',
+			run: change('addadmin', (caller, name) => botAdmins.add({ kind: 'twitch_user', user: caller }, name)),
 		},
-	};
-
-	return [addadmin, deladmin];
+		{
+			name: 'deladmin',
+			permission: 'broadcaster',
+			run: change('deladmin', (caller, name) => botAdmins.remove({ kind: 'twitch_user', user: caller }, name)),
+		},
+	];
 }
