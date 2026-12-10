@@ -11,10 +11,10 @@ Working record of the rewrite on branch `rewrite`. Everything an agent needs to 
 
 ## Progress
 
-Merged into `rewrite`: #2, #3, #4, #5, #6, #7, #8, #9, #10, #11, #12, #13, #14, #15 (all tickets).
-In flight when this was last updated: review of rewrite.
-Not started: nothing.
-After all tickets: code review of `rewrite`, fixes, then close the tickets.
+Merged into `rewrite`: #2–#15 (all tickets).
+Review of `rewrite` done (standards, spec, integration seams); findings are ticket #16, whose checkboxes are the record of what is fixed.
+In flight when this was last updated: #16 on branch `ticket-16`.
+After #16: merge, close the tickets, report.
 
 ## Notes from tickets
 
