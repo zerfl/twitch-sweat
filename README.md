@@ -60,6 +60,27 @@ docker compose restart app
 
 Outside Docker: `pnpm twitch:authorize [code]`. From then on the token is refreshed and kept in the `twitch_tokens` table; `TWITCH_ACCESS_TOKEN` and `TWITCH_REFRESH_TOKEN` only seed an empty table.
 
+## Import the old bot's data
+
+Once, before the new bot goes live: brings the old bot's Sweatlings (the images on Cloudflare whose metadata names this Broadcaster, test images left out) and its settings (Opt-outs, Meanings, this Broadcaster's Banned Gifters and Theme, the Bot Admins) into the database.
+
+```sh
+# the old bot's data directory (ignore.json, meanings.json, bannedGifters.json, themes.json) is mounted read-only
+docker compose run --rm -v /path/to/old/data:/old-data:ro app \
+  node src/scripts/import.ts /old-data --admins login1,login2 --dry-run
+```
+
+Outside Docker: `pnpm import:old-data /path/to/old/data --admins login1,login2 --dry-run`.
+
+- `--dry-run` prints the summary of what would be imported and writes no data. Read it, then run the same command without it.
+- `--admins` is the old `TWITCH_ADMINS` list. A name that is no longer a Twitch account cannot be a Bot Admin and is listed in the summary.
+- `--broadcaster <login>` is only needed if the channel was renamed: the old bot stored the Broadcaster's login, and by default the current login of `TWITCH_BROADCASTER_ID` is used.
+- It needs `DATABASE_URL`, `TWITCH_BROADCASTER_ID`, `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (the token must be allowed to read Images). The bot account does not have to be authorized.
+- The database is checked first, and pending migrations are applied, also on a dry run. Everything else is written in one transaction: a failed run leaves nothing behind.
+- Names are resolved to Twitch accounts. An Opt-out, Banned Gifter or Meaning whose name is no longer an account is kept under the name, and such an Opt-out still blocks whoever uses that name.
+- Running it again adds nothing. What is already in the database wins: an existing Theme or Meaning is not replaced, and an Opt-out someone removed in the new bot comes back if the import is run afterwards, so do not run it again once the bot is in use.
+- Run it before the bot makes its first Sweatling. Lists are ordered by when a Sweatling was finished or imported, so Sweatlings imported later would be listed as newer than ones the new bot already made.
+
 ## WebSocket
 
 Public and read-only, on the HTTP port: `ws://<host>:<HTTP_PORT>/ws`. Every message is a JSON text frame.
