@@ -42,3 +42,23 @@ test('a Theme gets its own section', () => {
 
 	expect(instructions).toContain('# Theme: Halloween');
 });
+
+test('a Retry keeps the tone guidance and adds no rule beyond keeping the name out', () => {
+	const first = buildPrompt({ subjectName: 'xqzt', style }).instructions;
+	const retry = buildPrompt({ subjectName: 'xqzt', style, retry: true }).instructions;
+
+	expect(retry).toContain('Be brave, provocative, literal and original.');
+	expect(retry).not.toMatch(/harmless|playful take|crude|offensive|real person/i);
+	expect(retry).not.toMatch(/no writing at all|no quoted text/i);
+	// Apart from the section about the name, a Retry is told exactly what a first Attempt is told.
+	const withoutNameSection = (instructions: string) => instructions.replace(/# The name[^#]*/, '');
+	expect(withoutNameSection(retry)).toBe(withoutNameSection(first));
+});
+
+test('nothing forbids other writing in the image, and only titles of copyrighted works are off limits', () => {
+	const { instructions } = buildPrompt({ subjectName: 'xqzt', style });
+
+	expect(instructions).not.toContain('the only writing in the image');
+	expect(instructions).not.toMatch(/character or brand/);
+	expect(instructions).toContain('"Super Saiyan"');
+});
