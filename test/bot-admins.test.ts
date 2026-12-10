@@ -24,7 +24,7 @@ test('!addadmin by the Broadcaster makes the named user a Bot Admin at once', as
 
 	await app.twitch.say(BROADCASTER, '!addadmin @Alice');
 
-	expect(app.fakes.twitchChat.sent).toEqual(['@TheBroadcaster Alice is now a Bot Admin.']);
+	expect(app.fakes.twitchChat.sent).toEqual(['@thebroadcaster Alice is now a Bot Admin.']);
 	expect(await canRunPrivileged(app, alice)).toBe(true);
 });
 
@@ -68,9 +68,9 @@ test('!addadmin says so when the name is not a Twitch user, without asking Twitc
 	await app.twitch.say(BROADCASTER, '!addadmin');
 
 	expect(app.fakes.twitchChat.sent).toEqual([
-		'@TheBroadcaster There is no Twitch user named nobody_here.',
-		'@TheBroadcaster There is no Twitch user named not-a-login!.',
-		'@TheBroadcaster Usage: !addadmin <name>',
+		'@thebroadcaster There is no Twitch user named nobody_here.',
+		'@thebroadcaster There is no Twitch user named not-a-login!.',
+		'@thebroadcaster Usage: !addadmin <name>',
 	]);
 	expect(app.fakes.twitchUsers.lookups).toEqual(['nobody_here']);
 	expect(await app.db.selectFrom('bot_admins').selectAll().execute()).toEqual([]);
@@ -86,8 +86,8 @@ test('adding someone who already is a Bot Admin keeps the original row', async (
 	await app.twitch.say(bob, '!addadmin thebroadcaster');
 
 	expect(app.fakes.twitchChat.sent).toEqual([
-		'@Bob Alice is already a Bot Admin.',
-		'@Bob TheBroadcaster is already a Bot Admin.',
+		'@bob Alice is already a Bot Admin.',
+		'@bob TheBroadcaster is already a Bot Admin.',
 	]);
 	const rows = await app.db.selectFrom('bot_admins').select(['twitch_user_id', 'added_by_user_id']).execute();
 	expect(rows).toEqual(
@@ -108,8 +108,8 @@ test('!deladmin by the Broadcaster takes Bot Admin away at once', async () => {
 	await app.twitch.say(BROADCASTER, '!deladmin alice');
 
 	expect(app.fakes.twitchChat.sent).toEqual([
-		'@TheBroadcaster Alice is no longer a Bot Admin.',
-		'@TheBroadcaster Alice is not a Bot Admin.',
+		'@thebroadcaster Alice is no longer a Bot Admin.',
+		'@thebroadcaster Alice is not a Bot Admin.',
 	]);
 	expect(await canRunPrivileged(app, alice)).toBe(false);
 });
@@ -134,7 +134,7 @@ test('the Broadcaster is always a Bot Admin and cannot remove themselves', async
 
 	await app.twitch.say(BROADCASTER, '!deladmin thebroadcaster');
 
-	expect(app.fakes.twitchChat.sent).toEqual(['@TheBroadcaster The Broadcaster is always a Bot Admin.']);
+	expect(app.fakes.twitchChat.sent).toEqual(['@thebroadcaster The Broadcaster is always a Bot Admin.']);
 	expect(await canRunPrivileged(app, BROADCASTER)).toBe(true);
 });
 
@@ -152,7 +152,7 @@ test('Bot Admin status follows the user ID across a rename', async () => {
 
 	app.fakes.twitchChat.sent.length = 0;
 	await app.twitch.say(BROADCASTER, '!deladmin alice');
-	expect(app.fakes.twitchChat.sent).toEqual(['@TheBroadcaster Alice is not a Bot Admin.']);
+	expect(app.fakes.twitchChat.sent).toEqual(['@thebroadcaster Alice is not a Bot Admin.']);
 	expect(await canRunPrivileged(app, renamed)).toBe(true);
 
 	await app.twitch.say(BROADCASTER, '!deladmin alicia');
@@ -167,7 +167,7 @@ test('a Bot Admin whose account no longer exists can be removed by the name they
 
 	await app.twitch.say(BROADCASTER, '!deladmin alice');
 
-	expect(app.fakes.twitchChat.sent).toEqual(['@TheBroadcaster Alice is no longer a Bot Admin.']);
+	expect(app.fakes.twitchChat.sent).toEqual(['@thebroadcaster Alice is no longer a Bot Admin.']);
 	expect(await app.db.selectFrom('bot_admins').selectAll().execute()).toEqual([]);
 });
 

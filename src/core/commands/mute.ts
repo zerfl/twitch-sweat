@@ -8,7 +8,7 @@ export function muteCommands(mute: Mute): Command[] {
 			permission: 'bot_admin',
 			async run({ caller }) {
 				await mute.set(true);
-				return `@${caller.displayName} Muted. Sweatlings for subs are no longer announced in Twitch chat.`;
+				return `@${caller.login} Muted. Sweatlings for subs are no longer announced in Twitch chat.`;
 			},
 		},
 		{
@@ -16,7 +16,7 @@ export function muteCommands(mute: Mute): Command[] {
 			permission: 'bot_admin',
 			async run({ caller }) {
 				await mute.set(false);
-				return `@${caller.displayName} Unmuted. Sweatlings for subs are announced in Twitch chat again.`;
+				return `@${caller.login} Unmuted. Sweatlings for subs are announced in Twitch chat again.`;
 			},
 		},
 	];

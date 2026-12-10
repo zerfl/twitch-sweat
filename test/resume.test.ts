@@ -17,7 +17,7 @@ test('a Generation still pending at shutdown is finished after the restart', asy
 	await app.idle();
 
 	expect(app.fakes.twitchChat.sent[1]).toBe(
-		"@TheBroadcaster requested generation for @cheese_wizard. Here's the sweatling: https://images.test/img-2.png",
+		"@thebroadcaster requested generation for @cheese_wizard. Here's the sweatling: https://images.test/img-2.png",
 	);
 	expect(app.fakes.textModel.requests[1]!.input).toContain('cheese_wizard');
 	expect(app.fakes.textModel.requests[1]!.instructions).toContain('pixel art');
@@ -81,7 +81,7 @@ test('a resumed Generation carries on from the Attempts it already made', async 
 		{ number: 2, failure_reason: 'still no' },
 	]);
 	expect(await app.db.selectFrom('generations').select('status').execute()).toEqual([{ status: 'failed' }]);
-	expect(app.fakes.twitchChat.sent).toEqual(['Sorry, TheBroadcaster, I was unable to generate an image for you.']);
+	expect(app.fakes.twitchChat.sent).toEqual(['Sorry, thebroadcaster, I was unable to generate an image for you.']);
 });
 
 test('a Generation left pending for too long is marked failed at startup instead of being made', async () => {
@@ -242,5 +242,5 @@ test('a Generation with no Attempts left at startup fails with the apology', asy
 	await app.restart();
 	await twitchConnects(app);
 
-	expect(app.fakes.twitchChat.sent).toEqual(['Sorry, TheBroadcaster, I was unable to generate an image for you.']);
+	expect(app.fakes.twitchChat.sent).toEqual(['Sorry, thebroadcaster, I was unable to generate an image for you.']);
 });

@@ -12,9 +12,9 @@ test('a Bot Admin sets the Theme and anyone can ask what it is', async () => {
 	await app.twitch.say(viewer, '!gettheme');
 
 	expect(app.fakes.twitchChat.sent).toEqual([
-		'@Alice No theme set.',
-		'@TheBroadcaster Theme set to: Spooky Halloween night',
-		'@Alice Current theme: Spooky Halloween night',
+		'@alice No theme set.',
+		'@thebroadcaster Theme set to: Spooky Halloween night',
+		'@alice Current theme: Spooky Halloween night',
 	]);
 });
 
@@ -26,8 +26,8 @@ test('!deltheme clears the Theme', async () => {
 	await app.twitch.say(BROADCASTER, '!gettheme');
 
 	expect(app.fakes.twitchChat.sent.slice(1)).toEqual([
-		'@TheBroadcaster Theme removed.',
-		'@TheBroadcaster No theme set.',
+		'@thebroadcaster Theme removed.',
+		'@thebroadcaster No theme set.',
 	]);
 });
 
@@ -39,8 +39,8 @@ test('!settheme without a text asks for one and keeps the Theme', async () => {
 	await app.twitch.say(BROADCASTER, '!gettheme');
 
 	expect(app.fakes.twitchChat.sent.slice(1)).toEqual([
-		'@TheBroadcaster Please provide a theme.',
-		'@TheBroadcaster Current theme: Pirates',
+		'@thebroadcaster Please provide a theme.',
+		'@thebroadcaster Current theme: Pirates',
 	]);
 });
 
@@ -52,7 +52,7 @@ test('!settheme and !deltheme from someone who is not a Bot Admin are ignored si
 	await app.twitch.say(viewer, '!deltheme');
 	await app.twitch.say(BROADCASTER, '!gettheme');
 
-	expect(app.fakes.twitchChat.sent.slice(1)).toEqual(['@TheBroadcaster Current theme: Pirates']);
+	expect(app.fakes.twitchChat.sent.slice(1)).toEqual(['@thebroadcaster Current theme: Pirates']);
 });
 
 test('a Generation is made under the Theme of the moment: the text model is told it and the Generation records it', async () => {
@@ -82,5 +82,5 @@ test('the Theme survives a restart', async () => {
 	await app.restart();
 	await app.twitch.say(viewer, '!gettheme');
 
-	expect(app.fakes.twitchChat.sent.at(-1)).toBe('@Alice Current theme: Pirates');
+	expect(app.fakes.twitchChat.sent.at(-1)).toBe('@alice Current theme: Pirates');
 });

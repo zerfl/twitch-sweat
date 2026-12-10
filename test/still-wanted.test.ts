@@ -74,7 +74,7 @@ test('an Opt-out before a Retry ends a Manual Generation, and the requester is t
 
 	expect(await generations(app)).toEqual([{ subject_name: 'cheese_wizard', status: 'skipped', image_id: null }]);
 	expect(app.fakes.textModel.requests).toHaveLength(1);
-	expect(app.fakes.twitchChat.sent).toEqual(['@TheBroadcaster cheese_wizard does not partake in ai sweatlings.']);
+	expect(app.fakes.twitchChat.sent).toEqual(['@thebroadcaster cheese_wizard does not partake in ai sweatlings.']);
 	expect(await skipped(app)).toMatchObject([
 		{ trigger_kind: 'manual', recipient_user_id: '2001', requester_user_id: BROADCASTER.id, reason: 'opted_out' },
 	]);

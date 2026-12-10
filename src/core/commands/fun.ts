@@ -3,7 +3,7 @@ import type { Command } from './command.ts';
 export const ping: Command = {
 	name: 'ping',
 	permission: 'bot_admin',
-	run: ({ caller }) => `@${caller.displayName} pong`,
+	run: ({ caller }) => `@${caller.login} pong`,
 };
 
 export const say: Command = {

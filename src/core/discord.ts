@@ -39,7 +39,7 @@ const noSuchUser = (name: string) => `There is no Twitch user named ${name.repla
 
 function announcement({ trigger, subjectName }: FinishedGeneration, imageUrl: string): string {
 	if (trigger.kind === 'manual' && trigger.source === 'twitch' && trigger.requester) {
-		return `@${trigger.requester.displayName} requested generation for \`${subjectName}\`. Here's the sweatling: ${imageUrl}`;
+		return `@${trigger.requester.login} requested generation for \`${subjectName}\`. Here's the sweatling: ${imageUrl}`;
 	}
 	if (trigger.kind === 'manual') {
 		// Operator-issued ones make up for missed subs, so they read like one.

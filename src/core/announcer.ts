@@ -30,7 +30,8 @@ export function createTwitchAnnouncer({ chat, mute, announcements }: TwitchAnnou
 		}
 		// The reply to a command, never muted.
 		if (trigger.source !== 'twitch' || !trigger.requester) return;
-		const requester = trigger.requester.displayName;
+		// By login, which is what Twitch turns into a mention.
+		const requester = trigger.requester.login;
 		if (result.status === 'skipped') {
 			await chat.send(optedOutReply(requester, subjectName));
 			return;

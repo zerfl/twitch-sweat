@@ -11,7 +11,7 @@ test('a succeeded Generation is posted to every configured Discord channel', asy
 	await app.twitch.say(BROADCASTER, '!aisweatling Bob');
 	await app.idle();
 
-	const text = "@TheBroadcaster requested generation for `Bob`. Here's the sweatling: https://images.test/img-1.png";
+	const text = "@thebroadcaster requested generation for `Bob`. Here's the sweatling: https://images.test/img-1.png";
 	expect(app.fakes.discord.posts).toEqual([
 		{ channelId: channelA, text },
 		{ channelId: channelB, text },

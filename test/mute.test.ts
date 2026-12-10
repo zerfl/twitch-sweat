@@ -44,7 +44,7 @@ test('while Muted a sub still gets its Sweatling, but neither success nor failur
 
 	await app.twitch.say(BROADCASTER, '!mute');
 	expect(app.fakes.twitchChat.sent).toEqual([
-		'@TheBroadcaster Muted. Sweatlings for subs are no longer announced in Twitch chat.',
+		'@thebroadcaster Muted. Sweatlings for subs are no longer announced in Twitch chat.',
 	]);
 
 	await subscribes(app, viewer);
@@ -74,9 +74,9 @@ test('while Muted the outcome of a Manual Generation and other command replies a
 	await app.twitch.say(BROADCASTER, '!ping');
 
 	expect(app.fakes.twitchChat.sent).toEqual([
-		"@TheBroadcaster requested generation for @Bob. Here's the sweatling: https://images.test/img-1.png",
-		'Sorry, TheBroadcaster, I was unable to generate an image for you.',
-		'@TheBroadcaster pong',
+		"@thebroadcaster requested generation for @Bob. Here's the sweatling: https://images.test/img-1.png",
+		'Sorry, thebroadcaster, I was unable to generate an image for you.',
+		'@thebroadcaster pong',
 	]);
 	expect(await announcements(app)).toEqual([
 		{ subject_name: 'Bob', generation: 'succeeded', destination: 'twitch', status: 'sent' },
@@ -95,7 +95,7 @@ test('after !unmute subs are announced in Twitch chat again', async () => {
 	await app.idle();
 
 	expect(app.fakes.twitchChat.sent.slice(1)).toEqual([
-		'@TheBroadcaster Unmuted. Sweatlings for subs are announced in Twitch chat again.',
+		'@thebroadcaster Unmuted. Sweatlings for subs are announced in Twitch chat again.',
 		'Thank you @lucky_duck for subscribing dnkLove This is for you: https://images.test/img-2.png',
 	]);
 	expect(await announcements(app)).toMatchObject([
@@ -129,6 +129,6 @@ test('!mute and !unmute from someone who is not a Bot Admin are ignored', async 
 
 	expect(app.fakes.twitchChat.sent).toEqual([
 		'Thank you @lucky_duck for subscribing dnkLove This is for you: https://images.test/img-1.png',
-		'@TheBroadcaster Muted. Sweatlings for subs are no longer announced in Twitch chat.',
+		'@thebroadcaster Muted. Sweatlings for subs are no longer announced in Twitch chat.',
 	]);
 });

@@ -196,8 +196,8 @@ test('imported Meanings are found by account and, for names that are none, by na
 	await app.twitch.say(BROADCASTER, '!getmeaning Gone_Viewer');
 
 	expect(app.fakes.twitchChat.sent).toEqual([
-		"@TheBroadcaster curd_sorcerer means 'a wizard made of cheese' dnkNoted",
-		"@TheBroadcaster Gone_Viewer means 'left long ago' dnkNoted",
+		"@thebroadcaster curd_sorcerer means 'a wizard made of cheese' dnkNoted",
+		"@thebroadcaster Gone_Viewer means 'left long ago' dnkNoted",
 	]);
 });
 
@@ -208,7 +208,7 @@ test('a Meaning already set in the new bot is not replaced by the old one', asyn
 	const { summary } = await importInto(app, { oldData });
 	await app.twitch.say(BROADCASTER, '!getmeaning cheese_wizard');
 
-	expect(app.fakes.twitchChat.sent.at(-1)).toBe("@TheBroadcaster cheese_wizard means 'a newer meaning' dnkNoted");
+	expect(app.fakes.twitchChat.sent.at(-1)).toBe("@thebroadcaster cheese_wizard means 'a newer meaning' dnkNoted");
 	expect(summary.meanings).toMatchObject({ added: 2, alreadyPresent: 1 });
 });
 

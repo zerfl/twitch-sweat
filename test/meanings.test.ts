@@ -16,8 +16,8 @@ test('a Bot Admin sets a Meaning and anyone can ask for it', async () => {
 	await app.twitch.say(viewer, '!getmeaning ALICE');
 
 	expect(app.fakes.twitchChat.sent).toEqual([
-		'@TheBroadcaster Meaning for Alice set.',
-		"@Bob ALICE means 'Alice in Wonderland, down the rabbit hole' dnkNoted",
+		'@thebroadcaster Meaning for Alice set.',
+		"@bob ALICE means 'Alice in Wonderland, down the rabbit hole' dnkNoted",
 	]);
 });
 
@@ -57,7 +57,7 @@ test('a Meaning set before the name became an account is replaced by one for the
 	await app.twitch.say(viewer, '!getmeaning alice');
 	await app.twitch.say(BROADCASTER, '!setmeaning alice a lice');
 
-	expect(app.fakes.twitchChat.sent[1]).toBe("@Bob alice means 'a girl' dnkNoted");
+	expect(app.fakes.twitchChat.sent[1]).toBe("@bob alice means 'a girl' dnkNoted");
 	expect(await meaningRows(app)).toEqual([{ twitch_user_id: alice.id, name: null, meaning: 'a lice' }]);
 });
 
@@ -75,8 +75,8 @@ test('a Meaning follows the account across a rename and is not inherited by whoe
 	await app.twitch.say(viewer, '!getmeaning alice');
 
 	expect(app.fakes.twitchChat.sent).toEqual([
-		"@Bob alicia means 'a girl' dnkNoted",
-		"@Bob alice means 'alice' dnkNoted",
+		"@bob alicia means 'a girl' dnkNoted",
+		"@bob alice means 'alice' dnkNoted",
 	]);
 });
 
@@ -93,10 +93,10 @@ test('!delmeaning removes a Meaning and says so when there is none', async () =>
 	await app.twitch.say(BROADCASTER, '!delmeaning alice');
 
 	expect(app.fakes.twitchChat.sent).toEqual([
-		'@TheBroadcaster Meaning for Alice removed.',
-		'@TheBroadcaster Meaning for GROSSMEISTER not found.',
-		'@TheBroadcaster Meaning for großMeister removed.',
-		'@TheBroadcaster Meaning for alice not found.',
+		'@thebroadcaster Meaning for Alice removed.',
+		'@thebroadcaster Meaning for GROSSMEISTER not found.',
+		'@thebroadcaster Meaning for großMeister removed.',
+		'@thebroadcaster Meaning for alice not found.',
 	]);
 	expect(await meaningRows(app)).toEqual([]);
 });
@@ -126,12 +126,12 @@ test('the Meaning commands say what they need when arguments are missing', async
 	await app.twitch.say(viewer, '!getmeaning alice bob');
 
 	expect(app.fakes.twitchChat.sent).toEqual([
-		'@TheBroadcaster Please provide a username and a meaning.',
-		'@TheBroadcaster Please provide a username and a meaning.',
-		'@TheBroadcaster Please provide a username.',
-		'@TheBroadcaster Please provide a username.',
-		'@Bob Please provide a username.',
-		'@Bob Please provide a username.',
+		'@thebroadcaster Please provide a username and a meaning.',
+		'@thebroadcaster Please provide a username and a meaning.',
+		'@thebroadcaster Please provide a username.',
+		'@thebroadcaster Please provide a username.',
+		'@bob Please provide a username.',
+		'@bob Please provide a username.',
 	]);
 	expect(await meaningRows(app)).toEqual([]);
 });
@@ -179,7 +179,7 @@ test('Meanings survive a restart', async () => {
 	await app.restart();
 	await app.twitch.say(viewer, '!getmeaning nobody_here');
 
-	expect(app.fakes.twitchChat.sent.at(-1)).toBe("@Bob nobody_here means 'no body' dnkNoted");
+	expect(app.fakes.twitchChat.sent.at(-1)).toBe("@bob nobody_here means 'no body' dnkNoted");
 });
 
 test('the Meaning a Generation starts with is stored on it and used by every later Attempt, whatever happens to the Meaning', async () => {

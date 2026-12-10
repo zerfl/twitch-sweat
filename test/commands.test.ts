@@ -10,7 +10,7 @@ test('!myai replies to anyone with their Sweatling link', async () => {
 	await app.twitch.say(viewer, '!myai');
 
 	expect(app.fakes.twitchChat.sent).toEqual([
-		'@Some_Viewer Check your sweatlings at https://www.curvyspiderwife.com/user/some_viewer or in Discord dnkLove',
+		'@some_viewer Check your sweatlings at https://www.curvyspiderwife.com/user/some_viewer or in Discord dnkLove',
 	]);
 });
 
@@ -22,7 +22,7 @@ test('!ping, !say, !uguu and !quack work for the Broadcaster', async () => {
 	await app.twitch.say(BROADCASTER, '!uguu');
 	await app.twitch.say(BROADCASTER, '!QUACK');
 
-	expect(app.fakes.twitchChat.sent).toEqual(['@TheBroadcaster pong', 'hello there,  chat', '!uguu', '!quack']);
+	expect(app.fakes.twitchChat.sent).toEqual(['@thebroadcaster pong', 'hello there,  chat', '!uguu', '!quack']);
 });
 
 test('!ping, !say, !uguu and !quack are silently ignored for everyone else', async () => {
@@ -39,7 +39,7 @@ test('the Broadcaster is recognised by user ID, not by name', async () => {
 	await app.twitch.say({ ...viewer, login: BROADCASTER.login, displayName: BROADCASTER.displayName }, '!ping');
 	await app.twitch.say({ ...BROADCASTER, login: 'renamed', displayName: 'Renamed' }, '!ping');
 
-	expect(app.fakes.twitchChat.sent).toEqual(['@Renamed pong']);
+	expect(app.fakes.twitchChat.sent).toEqual(['@renamed pong']);
 });
 
 test('!say without text, unknown commands and ordinary chat get no reply', async () => {

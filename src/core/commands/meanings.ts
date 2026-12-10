@@ -9,10 +9,10 @@ export function meaningCommands(meanings: Meanings): Command[] {
 		permission: 'bot_admin',
 		async run({ caller, args }) {
 			const match = /^(\S+)\s+(.+)$/s.exec(args);
-			if (!match) return `@${caller.displayName} Please provide a username and a meaning.`;
+			if (!match) return `@${caller.login} Please provide a username and a meaning.`;
 			const [, name, meaning] = match;
 			await meanings.set(name!, meaning!, caller);
-			return `@${caller.displayName} Meaning for ${shown(name!)} set.`;
+			return `@${caller.login} Meaning for ${shown(name!)} set.`;
 		},
 	};
 
@@ -20,9 +20,9 @@ export function meaningCommands(meanings: Meanings): Command[] {
 		name: 'delmeaning',
 		permission: 'bot_admin',
 		async run({ caller, args }) {
-			if (!/^\S+$/.test(args)) return `@${caller.displayName} Please provide a username.`;
+			if (!/^\S+$/.test(args)) return `@${caller.login} Please provide a username.`;
 			const removed = await meanings.remove(args);
-			return `@${caller.displayName} Meaning for ${shown(args)} ${removed ? 'removed' : 'not found'}.`;
+			return `@${caller.login} Meaning for ${shown(args)} ${removed ? 'removed' : 'not found'}.`;
 		},
 	};
 
@@ -30,10 +30,10 @@ export function meaningCommands(meanings: Meanings): Command[] {
 		name: 'getmeaning',
 		permission: 'anyone',
 		async run({ caller, args }) {
-			if (!/^\S+$/.test(args)) return `@${caller.displayName} Please provide a username.`;
+			if (!/^\S+$/.test(args)) return `@${caller.login} Please provide a username.`;
 			// A name without a Meaning means itself, as the old bot answered.
 			const meaning = (await meanings.get(args)) ?? shown(args);
-			return `@${caller.displayName} ${shown(args)} means '${meaning}' dnkNoted`;
+			return `@${caller.login} ${shown(args)} means '${meaning}' dnkNoted`;
 		},
 	};
 

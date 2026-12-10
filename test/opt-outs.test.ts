@@ -23,8 +23,8 @@ test('!noai and !yesai set and clear the caller’s Opt-out and confirm in chat'
 	expect(await generations(app)).toMatchObject([{ recipient_user_id: '2001', status: 'succeeded' }]);
 
 	expect(app.fakes.twitchChat.sent).toEqual([
-		'@Cheese_Wizard You will no longer receive AI sweatlings',
-		'@Cheese_Wizard You will now receive AI sweatlings',
+		'@cheese_wizard You will no longer receive AI sweatlings',
+		'@cheese_wizard You will now receive AI sweatlings',
 		'Thank you @cheese_wizard for subscribing dnkLove This is for you: https://images.test/img-1.png',
 	]);
 });
@@ -148,7 +148,7 @@ test('a Manual Generation for an opted-out account is refused and the requester 
 
 	expect(await generations(app)).toEqual([]);
 	expect(app.fakes.textModel.requests).toEqual([]);
-	expect(app.fakes.twitchChat.sent).toEqual(['@TheBroadcaster Cheese_Wizard does not partake in ai sweatlings.']);
+	expect(app.fakes.twitchChat.sent).toEqual(['@thebroadcaster Cheese_Wizard does not partake in ai sweatlings.']);
 	expect(await skipped(app)).toMatchObject([
 		{
 			trigger_kind: 'manual',
@@ -172,7 +172,7 @@ test('a Manual Generation by the new name of an opted-out account is refused too
 	await app.idle();
 
 	expect(await generations(app)).toEqual([]);
-	expect(app.fakes.twitchChat.sent).toEqual(['@TheBroadcaster curd_sorcerer does not partake in ai sweatlings.']);
+	expect(app.fakes.twitchChat.sent).toEqual(['@thebroadcaster curd_sorcerer does not partake in ai sweatlings.']);
 });
 
 test('the Generation service itself answers "opted out", whoever asks', async () => {

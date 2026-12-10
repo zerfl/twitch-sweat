@@ -24,7 +24,7 @@ test('a failed Attempt is followed by a Retry within the same Generation', async
 		{ number: 2, outcome: 'succeeded', failure_stage: null, failure_reason: null },
 	]);
 	expect(app.fakes.twitchChat.sent).toEqual([
-		"@TheBroadcaster requested generation for @Bob. Here's the sweatling: https://images.test/img-1.png",
+		"@thebroadcaster requested generation for @Bob. Here's the sweatling: https://images.test/img-1.png",
 	]);
 });
 
@@ -80,7 +80,7 @@ test('when every Attempt fails the Generation fails once and the requester gets 
 	]);
 	const generations = await app.db.selectFrom('generations').select(['status', 'image_id']).execute();
 	expect(generations).toEqual([{ status: 'failed', image_id: null }]);
-	expect(app.fakes.twitchChat.sent).toEqual(['Sorry, TheBroadcaster, I was unable to generate an image for you.']);
+	expect(app.fakes.twitchChat.sent).toEqual(['Sorry, thebroadcaster, I was unable to generate an image for you.']);
 	// A fourth Attempt would have succeeded.
 	expect(app.fakes.textModel.requests).toHaveLength(3);
 });
@@ -113,7 +113,7 @@ test('a failed upload is tried again with the same image and does not use up an 
 		{ number: 1, outcome: 'succeeded', failure_stage: null, failure_reason: null },
 	]);
 	expect(app.fakes.twitchChat.sent).toEqual([
-		"@TheBroadcaster requested generation for @Bob. Here's the sweatling: https://images.test/img-1.png",
+		"@thebroadcaster requested generation for @Bob. Here's the sweatling: https://images.test/img-1.png",
 	]);
 });
 
@@ -165,7 +165,7 @@ test('a database hiccup while recording the success does not lose the Sweatling'
 	]);
 	expect(app.fakes.imageModel.prompts).toHaveLength(1);
 	expect(app.fakes.twitchChat.sent).toEqual([
-		"@TheBroadcaster requested generation for @Bob. Here's the sweatling: https://images.test/img-1.png",
+		"@thebroadcaster requested generation for @Bob. Here's the sweatling: https://images.test/img-1.png",
 	]);
 });
 
@@ -178,7 +178,7 @@ test('a database hiccup while recording the final failure still gets the request
 	await app.idle();
 
 	expect(await app.db.selectFrom('generations').select('status').execute()).toEqual([{ status: 'failed' }]);
-	expect(app.fakes.twitchChat.sent).toEqual(['Sorry, TheBroadcaster, I was unable to generate an image for you.']);
+	expect(app.fakes.twitchChat.sent).toEqual(['Sorry, thebroadcaster, I was unable to generate an image for you.']);
 });
 
 test('when an Attempt can never be recorded, the Sweatling it made is still delivered', async () => {

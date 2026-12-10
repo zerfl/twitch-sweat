@@ -109,7 +109,7 @@ export interface MeaningsTable {
 export interface PersonListTable {
 	id: GeneratedAlways<number>;
 	twitch_user_id: string | null;
-	/** Lowercase. Only on imported rows whose name no longer resolves to an account. */
+	/** Lowercase. Only on rows for a name that is no Twitch account. */
 	login: string | null;
 	added_by: 'twitch_user' | 'import';
 	added_by_user_id: string | null;

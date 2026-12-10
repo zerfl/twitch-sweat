@@ -90,6 +90,6 @@ test('when a skipped Trigger cannot be recorded, the requester is still told and
 	await subscribes(app);
 	await app.idle();
 
-	expect(app.fakes.twitchChat.sent).toEqual(['@TheBroadcaster cheese_wizard does not partake in ai sweatlings.']);
+	expect(app.fakes.twitchChat.sent).toEqual(['@thebroadcaster cheese_wizard does not partake in ai sweatlings.']);
 	expect(await app.db.selectFrom('generations').select('id').execute()).toEqual([]);
 });

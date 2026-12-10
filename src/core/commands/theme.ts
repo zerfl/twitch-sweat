@@ -6,9 +6,9 @@ export function themeCommands(settings: Settings): Command[] {
 		name: 'settheme',
 		permission: 'bot_admin',
 		async run({ caller, args }) {
-			if (!args) return `@${caller.displayName} Please provide a theme.`;
+			if (!args) return `@${caller.login} Please provide a theme.`;
 			await settings.setTheme(args);
-			return `@${caller.displayName} Theme set to: ${args}`;
+			return `@${caller.login} Theme set to: ${args}`;
 		},
 	};
 
@@ -17,7 +17,7 @@ export function themeCommands(settings: Settings): Command[] {
 		permission: 'bot_admin',
 		async run({ caller }) {
 			await settings.setTheme(null);
-			return `@${caller.displayName} Theme removed.`;
+			return `@${caller.login} Theme removed.`;
 		},
 	};
 
@@ -26,7 +26,7 @@ export function themeCommands(settings: Settings): Command[] {
 		permission: 'anyone',
 		async run({ caller }) {
 			const theme = await settings.theme();
-			return theme ? `@${caller.displayName} Current theme: ${theme}` : `@${caller.displayName} No theme set.`;
+			return theme ? `@${caller.login} Current theme: ${theme}` : `@${caller.login} No theme set.`;
 		},
 	};
 

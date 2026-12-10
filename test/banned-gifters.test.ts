@@ -52,8 +52,8 @@ test('a Banned Gifter’s gifts make nothing for them or the people they gift to
 		{ trigger_kind: 'sub_gift', recipient_user_id: '3002', gifter_user_id: '3001' },
 	]);
 	expect(app.fakes.twitchChat.sent.slice(0, 2)).toEqual([
-		'@TheBroadcaster Gifter Big_Spender banned. Sub gifts from this user will be ignored.',
-		'@TheBroadcaster Gifter Big_Spender unbanned.',
+		'@thebroadcaster Gifter Big_Spender banned. Sub gifts from this user will be ignored.',
+		'@thebroadcaster Gifter Big_Spender unbanned.',
 	]);
 });
 
@@ -102,19 +102,43 @@ test('!bangifter and !unbangifter are ignored from someone who is not a Bot Admi
 	expect(app.fakes.twitchChat.sent).toHaveLength(1);
 });
 
-test('!bangifter answers when no name is given or the name is not a Twitch account', async () => {
+test('!bangifter and !unbangifter ask for a name when none is given', async () => {
 	const app = await bootApp();
 
 	await app.twitch.say(BROADCASTER, '!bangifter');
 	await app.twitch.say(BROADCASTER, '!unbangifter');
-	await app.twitch.say(BROADCASTER, '!bangifter nobody_here');
 
 	expect(app.fakes.twitchChat.sent).toEqual([
-		'@TheBroadcaster Please provide a username.',
-		'@TheBroadcaster Please provide a username.',
-		'@TheBroadcaster There is no Twitch user named nobody_here.',
+		'@thebroadcaster Please provide a username.',
+		'@thebroadcaster Please provide a username.',
 	]);
 	expect(await app.db.selectFrom('banned_gifters').selectAll().execute()).toEqual([]);
+});
+
+test('!bangifter bans a name that is not a Twitch account by name, and !unbangifter lifts it', async () => {
+	const app = await bootApp();
+
+	await app.twitch.say(BROADCASTER, '!bangifter @Big_Spender');
+
+	expect(app.fakes.twitchChat.sent).toEqual([
+		'@thebroadcaster Gifter Big_Spender banned. Sub gifts from this user will be ignored.',
+	]);
+	const rows = await app.db
+		.selectFrom('banned_gifters')
+		.select(['twitch_user_id', 'login', 'added_by', 'added_by_user_id'])
+		.execute();
+	expect(rows).toEqual([
+		{ twitch_user_id: null, login: 'big_spender', added_by: 'twitch_user', added_by_user_id: BROADCASTER.id },
+	]);
+	await massGift(app, gifter, 'gift-1');
+	expect(await generations(app)).toEqual([]);
+
+	await app.twitch.say(BROADCASTER, '!bangifter big_spender');
+	expect(await app.db.selectFrom('banned_gifters').select('login').execute()).toEqual([{ login: 'big_spender' }]);
+
+	await app.twitch.say(BROADCASTER, '!unbangifter big_spender');
+	await massGift(app, gifter, 'gift-2');
+	expect(await generations(app)).toHaveLength(2);
 });
 
 test('!unbangifter says nothing for someone who is not banned', async () => {
@@ -132,7 +156,7 @@ test('a Banned Gifter whose account is gone can be unbanned by the name they wer
 
 	await app.twitch.say(BROADCASTER, '!unbangifter Big_Spender');
 
-	expect(app.fakes.twitchChat.sent.at(-1)).toBe('@TheBroadcaster Gifter Big_Spender unbanned.');
+	expect(app.fakes.twitchChat.sent.at(-1)).toBe('@thebroadcaster Gifter Big_Spender unbanned.');
 	expect(await app.db.selectFrom('banned_gifters').selectAll().execute()).toEqual([]);
 });
 

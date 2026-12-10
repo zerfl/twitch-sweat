@@ -20,7 +20,7 @@ test('shutdown lets a running Generation finish and be announced', async () => {
 
 	expect(await statuses(app)).toEqual([{ subject_name: 'Bob', status: 'succeeded' }]);
 	expect(app.fakes.twitchChat.sent).toEqual([
-		"@TheBroadcaster requested generation for @Bob. Here's the sweatling: https://images.test/img-1.png",
+		"@thebroadcaster requested generation for @Bob. Here's the sweatling: https://images.test/img-1.png",
 	]);
 	expect(app.fakes.discord.posts).toHaveLength(2);
 });

@@ -22,10 +22,10 @@ export function aisweatling(generations: GenerationService): Command {
 				});
 			} catch (err) {
 				if (!(err instanceof RecipientLookupError)) throw err;
-				return `Sorry, ${caller.displayName}, I couldn't check ${err.subjectName} with Twitch just now. Please try again.`;
+				return `Sorry, ${caller.login}, I couldn't check ${err.subjectName} with Twitch just now. Please try again.`;
 			}
 			if (submission.status === 'skipped') {
-				return optedOutReply(caller.displayName, name);
+				return optedOutReply(caller.login, name);
 			}
 			return undefined;
 		},

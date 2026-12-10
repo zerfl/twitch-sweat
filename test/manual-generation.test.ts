@@ -17,7 +17,7 @@ test('!aisweatling for a real account makes a Sweatling for that Recipient and l
 		'A watercolor painting of a cute BLUE round-faced avatar with blue skin',
 	]);
 	expect(app.fakes.twitchChat.sent).toEqual([
-		`@TheBroadcaster requested generation for @cheese_wizard. Here's the sweatling: https://images.test/${upload!.imageId}.png`,
+		`@thebroadcaster requested generation for @cheese_wizard. Here's the sweatling: https://images.test/${upload!.imageId}.png`,
 	]);
 
 	const generation = await app.db.selectFrom('generations').selectAll().executeTakeFirstOrThrow();
@@ -52,7 +52,7 @@ test('a made-up name gets a name-only Generation', async () => {
 	expect(generation).toMatchObject({ subject_name: 'Großmeister', recipient_user_id: null, status: 'succeeded' });
 	expect(app.fakes.textModel.requests[0]!.input).toContain('Großmeister');
 	expect(app.fakes.twitchChat.sent).toEqual([
-		`@TheBroadcaster requested generation for @Großmeister. Here's the sweatling: https://images.test/${generation.image_id}.png`,
+		`@thebroadcaster requested generation for @Großmeister. Here's the sweatling: https://images.test/${generation.image_id}.png`,
 	]);
 });
 
@@ -168,7 +168,7 @@ test('when the image model fails the Generation fails and the requester is told'
 	await app.twitch.say(BROADCASTER, '!aisweatling Bob');
 	await app.idle();
 
-	expect(app.fakes.twitchChat.sent).toEqual(['Sorry, TheBroadcaster, I was unable to generate an image for you.']);
+	expect(app.fakes.twitchChat.sent).toEqual(['Sorry, thebroadcaster, I was unable to generate an image for you.']);
 	const generation = await app.db.selectFrom('generations').selectAll().executeTakeFirstOrThrow();
 	expect(generation).toMatchObject({ status: 'failed', image_id: null, delivery_seq: null });
 	expect(generation.completed_at).not.toBeNull();
@@ -237,7 +237,7 @@ test('when Twitch cannot be asked whose name it is, the requester is told and no
 	await app.idle();
 
 	expect(app.fakes.twitchChat.sent).toEqual([
-		"Sorry, TheBroadcaster, I couldn't check Bob with Twitch just now. Please try again.",
+		"Sorry, thebroadcaster, I couldn't check Bob with Twitch just now. Please try again.",
 	]);
 	expect(await app.db.selectFrom('generations').selectAll().execute()).toEqual([]);
 	expect(app.fakes.textModel.requests).toEqual([]);
