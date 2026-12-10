@@ -23,6 +23,8 @@ Public, read-only, unauthenticated JSON, readable from any origin (CORS `*`).
 | `GET /sweatlings?limit=&before=`                  | Recent Sweatlings, newest first: `{ sweatlings: [...], nextCursor }` |
 | `GET /sweatlings/:id`                             | One Sweatling by Generation ID, or 404                               |
 | `GET /users/:idOrLogin/sweatlings?limit=&before=` | A person's Sweatlings, newest first, same paging                     |
+| `GET /stats?from=&to=&top=`                       | Summary statistics for a period (below)                              |
+| `GET /users/:idOrLogin/stats?from=&to=`           | One person's statistics for a period, or 404 for someone unknown     |
 | `GET /health`                                     | `{ status, app, database }`; 503 when the database is down           |
 
 - Paging: `limit` is 1 to 100 (default 50). Pass a page's `nextCursor` as `before` to get the next older page; `nextCursor` is `null` on the last one.
@@ -47,6 +49,82 @@ A Sweatling:
 ```
 
 `recipient` is `null` when the name is not a known Twitch account. `deliverySeq` is the order in which Sweatlings were finished, which is what lists are sorted by; `id` is not in that order.
+
+### Statistics
+
+`from` (inclusive) and `to` (exclusive) are ISO 8601 dates or date-times (`2026-01-31`, `2026-01-31T12:00:00Z`). Without `to` the period ends now; without `from` it has no start. `top` (1 to 100, default 10) is the length of the two top lists. Everything is computed from the database on each request.
+
+`GET /stats`:
+
+```json
+{
+	"period": { "from": "2026-01-01T00:00:00.000Z", "to": "2026-02-01T00:00:00.000Z" },
+	"uptime": {
+		"periodSeconds": 2678400,
+		"upSeconds": 2671200,
+		"ratio": 0.9973,
+		"processStarts": 3,
+		"connections": {
+			"twitch": { "connected": 4, "disconnected": 1 },
+			"discord": { "connected": 3, "disconnected": 0 }
+		}
+	},
+	"generations": {
+		"total": 120,
+		"byOutcome": { "succeeded": 115, "failed": 4, "pending": 1 },
+		"byTriggerKind": [{ "triggerKind": "sub_gift", "succeeded": 60, "failed": 2, "pending": 0 }]
+	},
+	"skippedTriggers": [{ "reason": "opted_out", "count": 7 }],
+	"attempts": {
+		"total": 131,
+		"retries": 11,
+		"failed": 15,
+		"retryRate": 0.0756,
+		"failuresByStage": { "text": 1, "image": 13, "upload": 1 }
+	},
+	"speed": {
+		"textMs": { "count": 131, "avg": 2100.5, "p50": 1900, "p95": 4200 },
+		"imageMs": { "count": 130, "avg": 21000, "p50": 19500, "p95": 41000 },
+		"uploadMs": { "count": 116, "avg": 800, "p50": 700, "p95": 1500 },
+		"generationMs": { "count": 119, "avg": 26000, "p50": 23000, "p95": 60000 }
+	},
+	"tokens": {
+		"text": [{ "model": "gpt-5", "inputTokens": 117900, "outputTokens": 19650 }],
+		"image": [{ "model": "gpt-image-2", "inputTokens": 20800, "outputTokens": 137280 }]
+	},
+	"styles": [{ "style": "pixel", "count": 9 }],
+	"topRecipients": [
+		{ "user": { "id": "2001", "login": "cheese_wizard", "displayName": "Cheese_Wizard" }, "sweatlings": 5 }
+	],
+	"topGifters": [{ "user": { "id": "3001", "login": "generous", "displayName": "Generous" }, "gifts": 40 }],
+	"announcements": [{ "destination": "twitch", "sent": 100, "muted": 12, "failed": 1 }],
+	"commands": [{ "command": "aisweatling", "permitted": 14, "denied": 3 }]
+}
+```
+
+- `uptime`: a process run counts as up from its start to its clean stop, or to its last heartbeat (every 30 s) if it crashed; the still-running one counts up to its last heartbeat. Without `from` the period starts at the first recorded start. `connections` counts the connects and disconnects of the Twitch and Discord connections.
+- Generations, and the Attempts, speed, tokens and Styles that belong to them, are counted in the period the Generation was created in. Skipped Triggers, Announcements and commands are counted by their own time.
+- `retryRate`: the share of the Generations that ran at all which needed more than one Attempt. `retries` counts the Attempts after the first.
+- `speed`: milliseconds; each stage over every Attempt that reached it, `generationMs` from Trigger to success or final failure. `avg`, `p50` and `p95` are `null` when `count` is 0.
+- `topRecipients` ranks by Sweatlings received (succeeded Generations); `topGifters` by gifted subs that led to a Generation for the person gifted. A mass gift counts once per gifted sub.
+
+`GET /users/:idOrLogin/stats` (`:idOrLogin` as for Sweatlings, but a name that never was a Twitch account is 404):
+
+```json
+{
+	"period": { "from": null, "to": "2026-02-01T00:00:00.000Z" },
+	"user": { "id": "2001", "login": "cheese_wizard", "displayName": "Cheese_Wizard" },
+	"received": { "total": 6, "byOutcome": { "succeeded": 5, "failed": 1, "pending": 0 }, "byTriggerKind": [] },
+	"firstSweatlingAt": "2026-01-03T18:22:10.000Z",
+	"lastSweatlingAt": "2026-01-29T20:01:44.000Z",
+	"styles": [{ "style": "pixel", "count": 2 }],
+	"giftsGiven": 3,
+	"skippedTriggers": [{ "reason": "opted_out", "count": 1 }],
+	"commands": [{ "command": "myai", "permitted": 4, "denied": 0 }]
+}
+```
+
+`received`, `styles` and `skippedTriggers` are about Generations with this person as Recipient; `commands` are the chat commands they typed.
 
 ## Authorize the bot account
 
