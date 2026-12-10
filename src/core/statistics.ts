@@ -225,7 +225,8 @@ export function createStatistics(db: Db, clock: Clock): Statistics {
 		const whole = await sql<Record<string, number | null>>`
 			select ${timingColumns(sql`extract(epoch from g.completed_at - g.created_at) * 1000`, 'generation')}
 			from generations g
-			where g.completed_at is not null and g.status <> 'pending' and ${within('g.created_at')}
+			where g.completed_at is not null and g.status <> 'pending' and g.source <> 'import'
+				and ${within('g.created_at')}
 		`.execute(db);
 		const row = { ...rows[0], ...whole.rows[0] };
 		const count = (name: string) => row[name] ?? 0;
@@ -334,10 +335,7 @@ export function createStatistics(db: Db, clock: Clock): Statistics {
 				.selectFrom('users')
 				.select(['twitch_user_id', 'login', 'display_name'])
 				.where((eb) =>
-					eb.or([
-						eb('twitch_user_id', '=', idOrLogin),
-						eb(eb.fn('lower', ['login']), '=', idOrLogin.toLowerCase()),
-					]),
+					eb.or([eb('twitch_user_id', '=', idOrLogin), eb(eb.fn('lower', ['login']), '=', idOrLogin.toLowerCase())]),
 				)
 				// Same precedence as the Sweatling lists: an ID first, then the latest holder of a login.
 				.orderBy(sql`twitch_user_id = ${idOrLogin}`, 'desc')
@@ -411,6 +409,4 @@ type Within = (column: string) => RawBuilder<unknown>;
 const periodFilter =
 	({ from, to }: Period): Within =>
 	(column) =>
-		from
-			? sql`${sql.ref(column)} >= ${from} and ${sql.ref(column)} < ${to}`
-			: sql`${sql.ref(column)} < ${to}`;
+		from ? sql`${sql.ref(column)} >= ${from} and ${sql.ref(column)} < ${to}` : sql`${sql.ref(column)} < ${to}`;
