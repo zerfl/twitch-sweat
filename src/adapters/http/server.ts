@@ -5,6 +5,7 @@ import type { Core } from '../../core/core.ts';
 import { attachWebSocket } from './websocket.ts';
 import { findRoute, notFound, type Reply, type Route } from './route.ts';
 import { sweatlingRoutes } from './sweatling-routes.ts';
+import { statsRoutes } from './stats-routes.ts';
 
 export interface HttpServerOptions {
 	core: Core;
@@ -31,6 +32,7 @@ const routes: Route[] = [
 		},
 	},
 	...sweatlingRoutes,
+	...statsRoutes,
 ];
 
 // Public and read-only: any website may read it.

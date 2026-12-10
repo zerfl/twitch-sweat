@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { bootApp } from './harness/boot.ts';
+import { bootApp, type TestApp } from './harness/boot.ts';
 import { BROADCASTER } from './harness/twitch.ts';
 
 const viewer = { id: '2001', login: 'some_viewer', displayName: 'Some_Viewer' };
@@ -41,6 +41,380 @@ test('every command use is recorded with command, caller, time and whether it wa
 			created_at: new Date('2026-01-01T00:00:05.000Z'),
 		},
 	]);
+});
+
+const json = async (res: Response) => (await res.json()) as any;
+const at = (time: string) => new Date(`${time}Z`);
+
+test('the summary reports uptime for the requested period from process runs and connection changes', async () => {
+	const app = await bootApp();
+	await app.db
+		.insertInto('process_runs')
+		.values([
+			// Crashed: no stop, only its last heartbeat.
+			{ started_at: at('2025-12-31T22:00:00'), last_heartbeat_at: at('2025-12-31T22:30:00'), stopped_at: null },
+			{
+				started_at: at('2025-12-31T23:00:00'),
+				last_heartbeat_at: at('2025-12-31T23:29:30'),
+				stopped_at: at('2025-12-31T23:30:00'),
+			},
+		])
+		.execute();
+	await app.core.recordConnection({ service: 'twitch', event: 'connected' });
+	await app.core.recordConnection({ service: 'twitch', event: 'disconnected' });
+	await app.core.recordConnection({ service: 'twitch', event: 'connected' });
+	await app.core.recordConnection({ service: 'discord', event: 'connected' });
+	// The run this test booted started at 00:00 and is still up.
+	await app.fakes.clock.advance(30 * 60_000);
+
+	const whole = await app.get('/stats?from=2025-12-31T22:00:00Z&to=2026-01-01T00:30:00Z');
+	expect(whole.status).toBe(200);
+	const summary = await json(whole);
+	expect(summary.period).toEqual({ from: '2025-12-31T22:00:00.000Z', to: '2026-01-01T00:30:00.000Z' });
+	expect(summary.uptime).toEqual({
+		periodSeconds: 9000,
+		upSeconds: 5400,
+		ratio: 0.6,
+		processStarts: 3,
+		connections: {
+			twitch: { connected: 2, disconnected: 1 },
+			discord: { connected: 1, disconnected: 0 },
+		},
+	});
+
+	// Runs are clipped to the period: 22:15-22:30 and 23:00-23:15.
+	const part = await json(await app.get('/stats?from=2025-12-31T22:15:00Z&to=2025-12-31T23:15:00Z'));
+	expect(part.uptime).toEqual({
+		periodSeconds: 3600,
+		upSeconds: 1800,
+		ratio: 0.5,
+		processStarts: 1,
+		connections: {
+			twitch: { connected: 0, disconnected: 0 },
+			discord: { connected: 0, disconnected: 0 },
+		},
+	});
+});
+
+test('without a period the summary covers everything up to now, with uptime since the first start', async () => {
+	const app = await bootApp();
+	await app.db
+		.insertInto('process_runs')
+		.values({
+			started_at: at('2025-12-31T23:00:00'),
+			last_heartbeat_at: at('2025-12-31T23:15:00'),
+			stopped_at: at('2025-12-31T23:15:00'),
+		})
+		.execute();
+	await app.fakes.clock.advance(15 * 60_000);
+
+	const summary = await json(await app.get('/stats'));
+
+	expect(summary.period).toEqual({ from: null, to: '2026-01-01T00:15:00.000Z' });
+	expect(summary.uptime).toMatchObject({ periodSeconds: 4500, upSeconds: 1800, ratio: 0.4, processStarts: 2 });
+});
+
+test('a malformed or backwards period is rejected', async () => {
+	const app = await bootApp();
+
+	for (const query of ['from=yesterday', 'to=2026-13-01', 'from=2026-01-02T00:00:00Z&to=2026-01-01T00:00:00Z']) {
+		const res = await app.get(`/stats?${query}`);
+		expect(res.status, query).toBe(400);
+		expect((await json(res)).error, query).toBe('bad_request');
+	}
+});
+
+const anna = { id: '2002', login: 'anna', displayName: 'Anna' };
+const bert = { id: '2003', login: 'bert', displayName: 'Bert' };
+const gifter = { id: '3001', login: 'generous', displayName: 'Generous' };
+
+type AttemptSeed = Partial<{
+	text: number;
+	image: number;
+	upload: number;
+	failedAt: 'text' | 'image' | 'upload';
+}>;
+
+/**
+ * One day of recorded activity (2026-01-01) plus one Generation the day before:
+ * 1 `sub` for Anna (succeeded), 2 `sub_gift`s from Generous (Anna's succeeded on a Retry, Bert's failed
+ * twice), 1 Manual Generation for Bert (succeeded), 1 pending Manual Generation.
+ */
+async function seedDay(app: TestApp) {
+	for (const user of [BROADCASTER, anna, bert, gifter]) await app.twitch.say(user, 'hello');
+
+	const generation = async (
+		row: {
+			trigger_kind: string;
+			subject_name: string;
+			recipient_user_id?: string;
+			gifter_user_id?: string;
+			requester_user_id?: string;
+			style: string;
+			status: 'pending' | 'succeeded' | 'failed';
+			created: string;
+			tookSeconds?: number;
+		},
+		attempts: AttemptSeed[],
+	) => {
+		const { created, tookSeconds, ...columns } = row;
+		const createdAt = at(created);
+		const { id } = await app.db
+			.insertInto('generations')
+			.values({
+				...columns,
+				source: 'twitch',
+				created_at: createdAt,
+				completed_at: tookSeconds === undefined ? null : new Date(createdAt.getTime() + tookSeconds * 1000),
+			})
+			.returning('id')
+			.executeTakeFirstOrThrow();
+		for (const [index, attempt] of attempts.entries()) {
+			const imageCalled = attempt.image !== undefined;
+			await app.db
+				.insertInto('attempts')
+				.values({
+					generation_id: id,
+					number: index + 1,
+					text_model: 'gpt-text',
+					image_model: imageCalled ? 'gpt-image' : null,
+					text_ms: attempt.text ?? null,
+					image_ms: attempt.image ?? null,
+					upload_ms: attempt.upload ?? null,
+					text_input_tokens: 900,
+					text_output_tokens: 150,
+					image_input_tokens: imageCalled && attempt.failedAt !== 'image' ? 160 : null,
+					image_output_tokens: imageCalled && attempt.failedAt !== 'image' ? 1056 : null,
+					outcome: attempt.failedAt ? 'failed' : 'succeeded',
+					failure_stage: attempt.failedAt ?? null,
+					failure_reason: attempt.failedAt ? 'boom' : null,
+					started_at: createdAt,
+					finished_at: createdAt,
+				})
+				.execute();
+		}
+		return id;
+	};
+
+	await generation(
+		{
+			trigger_kind: 'sub',
+			subject_name: 'Bert',
+			recipient_user_id: bert.id,
+			style: 'pixel',
+			status: 'succeeded',
+			created: '2025-12-31T10:00:00',
+			tookSeconds: 99,
+		},
+		[{ text: 9000, image: 90000, upload: 9000 }],
+	);
+	const annaSub = await generation(
+		{
+			trigger_kind: 'sub',
+			subject_name: 'Anna',
+			recipient_user_id: anna.id,
+			style: 'pixel',
+			status: 'succeeded',
+			created: '2026-01-01T10:00:00',
+			tookSeconds: 20,
+		},
+		[{ text: 2000, image: 15000, upload: 1000 }],
+	);
+	const annaGift = await generation(
+		{
+			trigger_kind: 'sub_gift',
+			subject_name: 'Anna',
+			recipient_user_id: anna.id,
+			gifter_user_id: gifter.id,
+			style: 'pixel',
+			status: 'succeeded',
+			created: '2026-01-01T11:00:00',
+			tookSeconds: 60,
+		},
+		[
+			{ text: 1000, image: 5000, failedAt: 'image' },
+			{ text: 4000, image: 25000, upload: 3000 },
+		],
+	);
+	const bertGift = await generation(
+		{
+			trigger_kind: 'sub_gift',
+			subject_name: 'Bert',
+			recipient_user_id: bert.id,
+			gifter_user_id: gifter.id,
+			style: 'anime',
+			status: 'failed',
+			created: '2026-01-01T12:00:00',
+			tookSeconds: 40,
+		},
+		[
+			{ text: 1000, failedAt: 'text' },
+			{ text: 1000, failedAt: 'text' },
+		],
+	);
+	await generation(
+		{
+			trigger_kind: 'manual',
+			subject_name: 'bert',
+			recipient_user_id: bert.id,
+			requester_user_id: BROADCASTER.id,
+			style: 'anime',
+			status: 'succeeded',
+			created: '2026-01-01T13:00:00',
+			tookSeconds: 30,
+		},
+		[{ text: 3000, image: 20000, upload: 2000 }],
+	);
+	await generation(
+		{
+			trigger_kind: 'manual',
+			subject_name: 'Nobody',
+			requester_user_id: BROADCASTER.id,
+			style: 'watercolor',
+			status: 'pending',
+			created: '2026-01-01T14:00:00',
+		},
+		[],
+	);
+
+	const skipped = { source: 'twitch' as const, created_at: at('2026-01-01T15:00:00') };
+	await app.db
+		.insertInto('skipped_triggers')
+		.values([
+			{ ...skipped, trigger_kind: 'sub', recipient_user_id: bert.id, reason: 'opted_out' },
+			{ ...skipped, trigger_kind: 'resub', recipient_user_id: bert.id, reason: 'opted_out' },
+			{ ...skipped, trigger_kind: 'sub_gift', recipient_user_id: anna.id, reason: 'anonymous_gifter' },
+			{ ...skipped, trigger_kind: 'sub', reason: 'opted_out', created_at: at('2025-12-31T15:00:00') },
+		])
+		.execute();
+	const announced = at('2026-01-01T15:00:00');
+	await app.db
+		.insertInto('announcements')
+		.values([
+			{ generation_id: annaSub, destination: 'twitch', status: 'sent', created_at: announced },
+			{ generation_id: annaGift, destination: 'twitch', status: 'sent', created_at: announced },
+			{ generation_id: bertGift, destination: 'twitch', status: 'muted', created_at: announced },
+			{ generation_id: annaSub, destination: 'discord', status: 'failed', created_at: announced },
+			{ generation_id: annaSub, destination: 'discord', status: 'sent', created_at: at('2025-12-31T15:00:00') },
+		])
+		.execute();
+}
+
+const DAY = 'from=2026-01-01&to=2026-01-02';
+
+test('the summary counts Generations by Trigger kind and outcome, and Triggers that made none', async () => {
+	const app = await bootApp();
+	await seedDay(app);
+
+	const summary = await json(await app.get(`/stats?${DAY}`));
+
+	expect(summary.generations).toEqual({
+		total: 5,
+		byOutcome: { succeeded: 3, failed: 1, pending: 1 },
+		byTriggerKind: [
+			{ triggerKind: 'manual', succeeded: 1, failed: 0, pending: 1 },
+			{ triggerKind: 'sub', succeeded: 1, failed: 0, pending: 0 },
+			{ triggerKind: 'sub_gift', succeeded: 1, failed: 1, pending: 0 },
+		],
+	});
+	expect(summary.skippedTriggers).toEqual([
+		{ reason: 'opted_out', count: 2 },
+		{ reason: 'anonymous_gifter', count: 1 },
+	]);
+	expect(summary.announcements).toEqual([
+		{ destination: 'discord', sent: 0, muted: 0, failed: 1 },
+		{ destination: 'twitch', sent: 2, muted: 1, failed: 0 },
+	]);
+});
+
+test('the summary reports speed per stage, the retry rate and token usage', async () => {
+	const app = await bootApp();
+	await seedDay(app);
+
+	const summary = await json(await app.get(`/stats?${DAY}`));
+
+	// Worked by hand from the seeded Attempts; percentiles interpolate linearly.
+	expect(summary.speed).toEqual({
+		textMs: { count: 6, avg: 2000, p50: 1500, p95: 3750 },
+		imageMs: { count: 4, avg: 16250, p50: 17500, p95: 24250 },
+		uploadMs: { count: 3, avg: 2000, p50: 2000, p95: 2900 },
+		generationMs: { count: 4, avg: 37500, p50: 35000, p95: 57000 },
+	});
+	expect(summary.attempts).toEqual({
+		total: 6,
+		retries: 2,
+		failed: 3,
+		// 2 of the 4 Generations that ran needed a Retry.
+		retryRate: 0.5,
+		failuresByStage: { text: 2, image: 1, upload: 0 },
+	});
+	expect(summary.tokens).toEqual({
+		text: [{ model: 'gpt-text', inputTokens: 5400, outputTokens: 900 }],
+		image: [{ model: 'gpt-image', inputTokens: 480, outputTokens: 3168 }],
+	});
+});
+
+test('the summary reports Style usage, top Recipients, top Gifters and command use', async () => {
+	const app = await bootApp();
+	await seedDay(app);
+	await app.twitch.say(BROADCASTER, '!ping');
+	await app.twitch.say(BROADCASTER, '!ping');
+	await app.twitch.say(anna, '!ping');
+	await app.twitch.say(anna, '!myai');
+
+	const summary = await json(await app.get(`/stats?${DAY}`));
+
+	expect(summary.styles).toEqual([
+		{ style: 'anime', count: 2 },
+		{ style: 'pixel', count: 2 },
+		{ style: 'watercolor', count: 1 },
+	]);
+	expect(summary.topRecipients).toEqual([
+		{ user: anna, sweatlings: 2 },
+		{ user: bert, sweatlings: 1 },
+	]);
+	expect(summary.topGifters).toEqual([{ user: gifter, gifts: 2 }]);
+	expect(summary.commands).toEqual([
+		{ command: 'ping', permitted: 2, denied: 1 },
+		{ command: 'myai', permitted: 1, denied: 0 },
+	]);
+
+	const top = await json(await app.get(`/stats?${DAY}&top=1`));
+	expect(top.topRecipients).toEqual([{ user: anna, sweatlings: 2 }]);
+	expect((await app.get(`/stats?top=0`)).status).toBe(400);
+});
+
+test('the summary of a period with nothing in it is all zeroes', async () => {
+	const app = await bootApp();
+	await seedDay(app);
+
+	const summary = await json(await app.get('/stats?from=2024-01-01&to=2024-01-02'));
+
+	expect(summary).toEqual({
+		period: { from: '2024-01-01T00:00:00.000Z', to: '2024-01-02T00:00:00.000Z' },
+		uptime: {
+			periodSeconds: 86400,
+			upSeconds: 0,
+			ratio: 0,
+			processStarts: 0,
+			connections: { twitch: { connected: 0, disconnected: 0 }, discord: { connected: 0, disconnected: 0 } },
+		},
+		generations: { total: 0, byOutcome: { succeeded: 0, failed: 0, pending: 0 }, byTriggerKind: [] },
+		skippedTriggers: [],
+		attempts: { total: 0, retries: 0, failed: 0, retryRate: 0, failuresByStage: { text: 0, image: 0, upload: 0 } },
+		speed: {
+			textMs: { count: 0, avg: null, p50: null, p95: null },
+			imageMs: { count: 0, avg: null, p50: null, p95: null },
+			uploadMs: { count: 0, avg: null, p50: null, p95: null },
+			generationMs: { count: 0, avg: null, p50: null, p95: null },
+		},
+		tokens: { text: [], image: [] },
+		styles: [],
+		topRecipients: [],
+		topGifters: [],
+		announcements: [],
+		commands: [],
+	});
 });
 
 test('Twitch and Discord connects and disconnects are recorded', async () => {

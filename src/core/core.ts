@@ -25,6 +25,7 @@ import { createTwitchTokenStore, type TwitchTokenStore } from './twitch-tokens.t
 import type { ChatMessage, TwitchNotice } from './twitch.ts';
 import { createCommandInvocations } from './command-invocations.ts';
 import { createConnectionEvents, type RecordConnection } from './connection-events.ts';
+import { createStatistics, type Statistics } from './statistics.ts';
 
 export interface CoreDeps {
 	db: Db;
@@ -64,6 +65,8 @@ export interface Core {
 	// ticket-14
 	/** The Twitch or Discord connection went up or down. Usable once started. */
 	recordConnection: RecordConnection;
+	/** Aggregates for dashboards. */
+	statistics: Statistics;
 }
 
 export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, replayLimit = 100 }: CoreDeps): Core {
@@ -120,6 +123,7 @@ export function createCore({ db, ports, logger, broadcasterId, imagesPerMinute, 
 		sweatlingFeed,
 		sweatlings: createSweatlingReader(db, ports.imageHost),
 		recordConnection: createConnectionEvents(db, ports.clock, logger),
+		statistics: createStatistics(db, ports.clock),
 		async start() {
 			const applied = await migrateToLatest(db);
 			logger.info({ applied }, 'migrations up to date');
