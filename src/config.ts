@@ -31,6 +31,11 @@ const schema = z.object({
 	DISCORD_BOT_TOKEN: text,
 	DISCORD_CHANNELS: list,
 	DISCORD_ADMIN_USER_ID: text,
+	// false runs everything except the Discord connection.
+	DISCORD_ENABLED: z
+		.enum(['true', 'false'])
+		.default('true')
+		.transform((value) => value === 'true'),
 
 	CLOUDFLARE_ACCOUNT_ID: text,
 	CLOUDFLARE_API_TOKEN: text,

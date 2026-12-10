@@ -23,6 +23,8 @@ export function validEnv(overrides: Record<string, string | undefined> = {}): Re
 		DISCORD_BOT_TOKEN: 'discord-token',
 		DISCORD_CHANNELS: '111,222',
 		DISCORD_ADMIN_USER_ID: '333',
+		// The dummy token must never reach Discord.
+		DISCORD_ENABLED: 'false',
 		CLOUDFLARE_ACCOUNT_ID: 'cf-account',
 		CLOUDFLARE_API_TOKEN: 'cf-token',
 		CLOUDFLARE_IMAGES_URL: 'https://images.example.com',

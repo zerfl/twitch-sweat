@@ -7,11 +7,13 @@ export interface PromptInput {
 	meaning?: string | null;
 	theme?: string | null;
 	style: Style;
+	/** Any Attempt after the first: the name is interpreted but must not be written. */
+	retry?: boolean;
 }
 
 /** What the text model is asked so that its whole answer is the image prompt for one Sweatling. */
-export function buildPrompt({ subjectName, meaning, theme, style }: PromptInput): TextRequest {
-	const sections = [ROLE, INTERPRETATION, CHARACTER, NAME_IN_SCENE, styleSection(style)];
+export function buildPrompt({ subjectName, meaning, theme, style, retry = false }: PromptInput): TextRequest {
+	const sections = [ROLE, INTERPRETATION, CHARACTER, retry ? NAME_KEPT_OUT : NAME_IN_SCENE, styleSection(style)];
 	if (theme) sections.push(themeSection(theme));
 	sections.push(HUMOUR, COPYRIGHT, OUTPUT);
 
@@ -36,6 +38,12 @@ const NAME_IN_SCENE = `# The name in the scene
 - The name must be visible in the image as lettering, spelled exactly as given, and it must belong to the scene: carved, painted, stitched, spelled out by objects, glowing on a sign that has a reason to be there. Say where it is, what it is made of, and describe the lettering style and mood.
 - Mention this right after introducing the character, and write the name verbatim inside double quotes. It is the only quoted text in your prompt and the only writing in the image.
 - Avoid cliché carriers such as "World's Best" mugs, "Hello my name is" stickers and plain nameplates.`;
+
+const NAME_KEPT_OUT = `# The name stays out of the image
+- The name is given to you only so that you can interpret it. The name must not appear anywhere in your prompt: not quoted, not as lettering or a caption, not abbreviated, respelled, translated or split across several words.
+- Carry what the name is about entirely through the scene: the setting, the objects, the character's outfit and what it is doing. Someone who knows the name should recognise it in the picture without reading it.
+- The image contains no writing at all: no signs, labels, captions, speech bubbles or logos. Put no quoted text in your prompt.
+- When the name contains or resembles something crude, offensive, or the name of a real person or brand, show a harmless, playful take on the idea instead of the thing itself.`;
 
 const styleSection = (style: Style) => `# Style
 The image is in this style: ${style.name}.
