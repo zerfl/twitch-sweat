@@ -181,3 +181,63 @@ test('Meanings survive a restart', async () => {
 
 	expect(app.fakes.twitchChat.sent.at(-1)).toBe("@Bob nobody_here means 'no body' dnkNoted");
 });
+
+test('the Meaning a Generation starts with is stored on it and used by every later Attempt, whatever happens to the Meaning', async () => {
+	const app = await bootApp({ imagesPerMinute: 1 });
+	app.fakes.twitchUsers.add(alice);
+	await app.twitch.say(BROADCASTER, '!setmeaning alice a girl in Wonderland');
+	app.fakes.imageModel.failNext();
+	await app.twitch.say(BROADCASTER, '!aisweatling alice');
+	await app.idle();
+
+	await app.twitch.say(BROADCASTER, '!setmeaning alice a lice');
+	await app.fakes.clock.advance(60_000);
+	await app.idle();
+
+	const [first, retry] = app.fakes.textModel.requests;
+	expect(first!.input).toContain('a girl in Wonderland');
+	expect(retry!.input).toContain('a girl in Wonderland');
+	expect(retry!.input).not.toContain('a lice');
+	expect(await app.db.selectFrom('generations').select('meaning').execute()).toEqual([
+		{ meaning: 'a girl in Wonderland' },
+	]);
+});
+
+test('a Generation resumed after a restart keeps the Meaning it started with', async () => {
+	const app = await bootApp({ imagesPerMinute: 1 });
+	await app.twitch.say(BROADCASTER, '!setmeaning nobody_here nothing at all');
+	await app.twitch.say(BROADCASTER, '!aisweatling first');
+	await app.twitch.say(BROADCASTER, '!aisweatling nobody_here');
+	await app.idle();
+	await app.twitch.say(BROADCASTER, '!delmeaning nobody_here');
+
+	await app.restart();
+	await app.idle();
+
+	expect(app.fakes.textModel.requests[1]!.input).toContain('nothing at all');
+});
+
+test('two !setmeaning for the same name at once both succeed and both get a reply', async () => {
+	const app = await bootApp();
+	app.fakes.twitchUsers.add(alice);
+	await app.twitch.say(BROADCASTER, '!setmeaning alice before she was an account');
+	const names = ['alice', 'nobody_one', 'nobody_two', 'nobody_three'];
+	app.fakes.twitchChat.sent.length = 0;
+
+	await Promise.all(
+		names.flatMap((name) => [
+			app.twitch.say(BROADCASTER, `!setmeaning ${name} one`),
+			app.twitch.say(BROADCASTER, `!setmeaning ${name} two`),
+		]),
+	);
+
+	expect(app.fakes.twitchChat.sent).toHaveLength(8);
+	const rows = await meaningRows(app);
+	expect(rows.map((row) => row.twitch_user_id ?? row.name).sort()).toEqual([
+		alice.id,
+		'nobody_one',
+		'nobody_three',
+		'nobody_two',
+	]);
+	for (const row of rows) expect(['one', 'two']).toContain(row.meaning);
+});

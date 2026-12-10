@@ -1,4 +1,4 @@
-import type { ExpressionBuilder } from 'kysely';
+import { sql, type ExpressionBuilder } from 'kysely';
 import type { Db } from '../db/database.ts';
 import type { Database } from '../db/schema.ts';
 import type { People } from './people.ts';
@@ -52,19 +52,21 @@ export function createMeanings({ db, clock, twitchUsers, people }: MeaningsDeps)
 		async set(name, meaning, setBy) {
 			const account = await twitchUsers.lookupByLogin(bare(name));
 			if (account) await people.remember(account);
-			await db.transaction().execute(async (trx) => {
-				await trx.deleteFrom('meanings').where(keyedBy(name, account)).execute();
-				await trx
-					.insertInto('meanings')
-					.values({
-						twitch_user_id: account?.id ?? null,
-						name: account ? null : bare(name).toLowerCase(),
-						meaning,
-						set_by_user_id: setBy.id,
-						set_at: clock.now(),
-					})
-					.execute();
-			});
+			const lowercase = bare(name).toLowerCase();
+			const replaced = { meaning, set_by_user_id: setBy.id, set_at: clock.now() };
+			// One statement, so two at once cannot collide: the later one wins.
+			await db
+				.with('leftover', (qb) =>
+					// A Meaning set under the bare name before it was an account.
+					qb
+						.deleteFrom('meanings')
+						.where('name', '=', lowercase)
+						.where(() => sql<boolean>`${account !== null}`),
+				)
+				.insertInto('meanings')
+				.values({ twitch_user_id: account?.id ?? null, name: account ? null : lowercase, ...replaced })
+				.onConflict((oc) => oc.column(account ? 'twitch_user_id' : 'name').doUpdateSet(replaced))
+				.execute();
 		},
 
 		async remove(name) {

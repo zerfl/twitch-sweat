@@ -2,7 +2,7 @@ import type { Meanings } from '../meanings.ts';
 import type { Settings } from '../settings.ts';
 import type { TwitchUser } from '../twitch.ts';
 
-/** The Meaning of the Subject Name and the current Theme, looked up once per Generation. */
+/** The Meaning of the Subject Name and the current Theme. Asked once, when the Generation is created, and stored on it. */
 export type Interpretation = (
 	subjectName: string,
 	recipient: TwitchUser | null,

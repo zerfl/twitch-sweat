@@ -47,6 +47,8 @@ export interface GenerationsTable {
 	community_gift_id: string | null;
 	sub_tier: string | null;
 	months: number | null;
+	/** The Meaning and Theme in force when the Generation was created; every Attempt uses these. */
+	meaning: string | null;
 	theme: string | null;
 	/** Style keyword. */
 	style: string | null;

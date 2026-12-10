@@ -7,5 +7,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
 		check (status in ('pending', 'succeeded', 'failed', 'skipped'))
 	`.execute(db);
 
+	await db.schema.alterTable('generations').addColumn('meaning', 'text').execute();
+
 	await db.schema.alterTable('announcements').addColumn('channel_id', 'text').execute();
 }

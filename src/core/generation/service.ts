@@ -375,14 +375,13 @@ export function createGenerationService({
 		]);
 		const trigger = restoreTrigger(row, { recipient, requester, gifter });
 		if (!trigger) return undefined;
-		const { meaning } = await interpretation(row.subject_name, recipient);
 		return {
 			id: row.id,
 			trigger,
 			subjectName: row.subject_name,
 			recipient,
 			style: findStyle(row.style) ?? randomStyle(),
-			meaning,
+			meaning: row.meaning,
 			theme: row.theme,
 		};
 	};
@@ -463,6 +462,7 @@ export function createGenerationService({
 					source: trigger.source,
 					subject_name: subjectName,
 					recipient_user_id: recipient?.id ?? null,
+					meaning,
 					theme,
 					style: style.keyword,
 					status: 'pending',
