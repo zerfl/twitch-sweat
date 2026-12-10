@@ -89,6 +89,11 @@ async function resolve(twitch: TwitchDirectory, names: string[]): Promise<Map<st
 	return accounts;
 }
 
+// One statement can carry 65535 values at most; the real import has tens of thousands of rows.
+async function inBatches<T>(rows: T[], write: (batch: T[]) => Promise<unknown>, size = 1000): Promise<void> {
+	for (let from = 0; from < rows.length; from += size) await write(rows.slice(from, from + size));
+}
+
 /**
  * Brings the old bot's Sweatlings and settings into the database. Safe to run again: whatever is
  * already there is left as it is.
@@ -158,7 +163,7 @@ export async function runImport({ db, clock, images, twitch }: ImportDeps, input
 		// Rows about a person reference `users`.
 		const people = createPeople(q, clock);
 		const remember = async (users: TwitchUser[]) => {
-			if (write) await people.remember(...users);
+			if (write) await inBatches(users, (batch) => people.remember(...batch));
 		};
 
 		const imported = new Set(
@@ -173,23 +178,19 @@ export async function runImport({ db, clock, images, twitch }: ImportDeps, input
 		summary.images.nameOnly = recipients.filter((recipient) => recipient === null).length;
 		await remember([...new Map(recipients.filter((r) => r !== null).map((r) => [r.id, r])).values()]);
 		if (write && fresh.length > 0) {
-			await q
-				.insertInto('generations')
-				.values(
-					fresh.map(({ id, uploaded, verdict }, i) => ({
-						trigger_kind: verdict.triggerKind,
-						source: 'import' as const,
-						subject_name: verdict.subjectName,
-						recipient_user_id: recipients[i]?.id ?? null,
-						theme: verdict.theme,
-						style: verdict.style,
-						status: 'succeeded' as const,
-						image_id: id,
-						created_at: uploaded,
-						completed_at: uploaded,
-					})),
-				)
-				.execute();
+			const rows = fresh.map(({ id, uploaded, verdict }, i) => ({
+				trigger_kind: verdict.triggerKind,
+				source: 'import' as const,
+				subject_name: verdict.subjectName,
+				recipient_user_id: recipients[i]?.id ?? null,
+				theme: verdict.theme,
+				style: verdict.style,
+				status: 'succeeded' as const,
+				image_id: id,
+				created_at: uploaded,
+				completed_at: uploaded,
+			}));
+			await inBatches(rows, (batch) => q.insertInto('generations').values(batch).execute());
 			// Imported Sweatlings take the delivery sequence numbers from 0 downwards, newest upload first: below
 			// everything the bot makes itself (1 and up), whenever the import runs. All are renumbered, so a later
 			// run with more images keeps upload order. Cleared first: the column is unique.
@@ -218,15 +219,11 @@ export async function runImport({ db, clock, images, twitch }: ImportDeps, input
 			result.added = added.length + result.nameOnly.length;
 			await remember(added);
 			if (!write || result.added === 0) return;
-			await q
-				.insertInto(table)
-				.values(
-					[
-						...added.map((user) => ({ twitch_user_id: user.id, login: null })),
-						...result.nameOnly.map((login) => ({ twitch_user_id: null, login })),
-					].map((key) => ({ ...key, added_by: 'import' as const, added_by_user_id: null, added_at: now })),
-				)
-				.execute();
+			const additions = [
+				...added.map((user) => ({ twitch_user_id: user.id, login: null })),
+				...result.nameOnly.map((login) => ({ twitch_user_id: null, login })),
+			].map((key) => ({ ...key, added_by: 'import' as const, added_by_user_id: null, added_at: now }));
+			await inBatches(additions, (batch) => q.insertInto(table).values(batch).execute());
 		};
 		await importList('opt_outs', optOuts, summary.optOuts);
 		await importList('banned_gifters', bannedGifters, summary.bannedGifters);

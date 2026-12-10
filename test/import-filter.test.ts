@@ -45,6 +45,13 @@ test('a test image is skipped', () => {
 	expect(classifyImage({ ...meta, trigger: 'test' }, 'thebroadcaster')).toEqual({ keep: false, reason: 'test' });
 });
 
+test('an image whose source is the old test harness is skipped whatever its trigger', () => {
+	expect(classifyImage({ ...meta, source: 'testing', trigger: 'custom' }, 'thebroadcaster')).toEqual({
+		keep: false,
+		reason: 'test',
+	});
+});
+
 test.for([
 	['another channel', { ...meta, channel: 'someone_else' }],
 	['no channel', { target: 'Cheese_Wizard', trigger: 'custom' }],

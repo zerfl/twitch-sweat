@@ -141,7 +141,7 @@ Outside Docker: `pnpm twitch:authorize [code]`. From then on the token is refres
 
 ## Import the old bot's data
 
-Once, before the new bot goes live: brings the old bot's Sweatlings (the images on Cloudflare whose metadata names this Broadcaster, test images left out) and its settings (Opt-outs, Meanings, this Broadcaster's Banned Gifters and Theme, the Bot Admins) into the database.
+Once, before the new bot goes live: brings the old bot's Sweatlings (the images on Cloudflare whose old-bot metadata has this Broadcaster as `channel`, test images left out; images with any other metadata layout are not the old bot's and are ignored) and its settings (Opt-outs, Meanings, this Broadcaster's Banned Gifters and Theme, the Bot Admins) into the database.
 
 ```sh
 # the old bot's data directory (ignore.json, meanings.json, bannedGifters.json, themes.json) is mounted read-only
@@ -149,7 +149,17 @@ docker compose run --rm -v /path/to/old/data:/old-data:ro app \
   node src/scripts/import.ts /old-data --admins login1,login2 --dry-run
 ```
 
+With the stack already running (also under `docker stack deploy`, where `compose run` is not available), copy the directory into the app container and run it there:
+
+```sh
+APP=$(docker ps -qf name=app | head -1)
+docker cp /path/to/old/data "$APP":/tmp/old-data
+docker exec "$APP" node src/scripts/import.ts /tmp/old-data --admins login1,login2 --dry-run
+```
+
 Outside Docker: `pnpm import:old-data /path/to/old/data --admins login1,login2 --dry-run`.
+
+Against the real account it lists about 64,000 images and takes about two minutes, nearly all of it the Cloudflare listing.
 
 - `--dry-run` prints the summary of what would be imported and writes no data. Read it, then run the same command without it.
 - `--admins` is the old `TWITCH_ADMINS` list. A name that is no longer a Twitch account cannot be a Bot Admin and is listed in the summary.

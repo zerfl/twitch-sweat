@@ -24,7 +24,7 @@ export function classifyImage(meta: unknown, broadcasterLogin: string): ImageVer
 	if (channel === '' || channel !== broadcasterLogin.toLowerCase()) return { keep: false, reason: 'other_channel' };
 
 	const trigger = text(fields.trigger).toLowerCase();
-	if (trigger === 'test') return { keep: false, reason: 'test' };
+	if (trigger === 'test' || text(fields.source).toLowerCase() === 'testing') return { keep: false, reason: 'test' };
 
 	const subjectName = bareName(text(fields.target));
 	if (subjectName === '') return { keep: false, reason: 'no_name' };

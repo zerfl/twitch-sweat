@@ -433,3 +433,28 @@ test('paging by cursor runs from the bot’s own Sweatlings on into the imported
 
 	expect(seen).toEqual(['img-1.png', 'old-3.png', 'old-2.png', 'old-1.png']);
 });
+
+test('an import the size of the real one goes in, for thousands of accounts', async () => {
+	const app = await bootWithBroadcaster();
+	const count = 20_000;
+	const images: ListedImage[] = [];
+	for (let i = 0; i < count; i++) {
+		const login = `viewer_${i}`;
+		app.fakes.twitchUsers.add({ id: String(100_000 + i), login, displayName: login });
+		images.push(image(`img-${i}`, new Date(Date.UTC(2024, 0, 1) + i * 60_000).toISOString(), { target: login }));
+	}
+
+	const { summary } = await importInto(app, { images, oldData: { optOuts: images.map((_, i) => `viewer_${i}`) } });
+
+	expect(summary.images.imported).toBe(count);
+	const stored = await app.db
+		.selectFrom('generations')
+		.select((eb) => [eb.fn.countAll<number>().as('n'), eb.fn.count<number>('recipient_user_id').as('withAccount')])
+		.executeTakeFirstOrThrow();
+	expect(stored).toEqual({ n: count, withAccount: count });
+	const optOuts = await app.db
+		.selectFrom('opt_outs')
+		.select((eb) => eb.fn.countAll<string>().as('n'))
+		.executeTakeFirstOrThrow();
+	expect(optOuts.n).toBe(count);
+}, 120_000);
