@@ -57,10 +57,23 @@ export function createDiscordAdapter({ token, channelIds, logger }: DiscordAdapt
 		});
 		// An unhandled 'error' event would crash the process.
 		client.on(Events.Error, (err) => logger.error({ err }, 'discord client error'));
-		client.on(Events.ShardReady, () => logger.info('discord connected'));
-		client.on(Events.ShardResume, () => logger.info('discord reconnected'));
-		client.on(Events.ShardReconnecting, () => logger.warn('discord reconnecting'));
-		client.on(Events.ShardDisconnect, (event) => logger.warn({ code: event.code }, 'discord disconnected'));
+		client.on(Events.ShardReady, () => {
+			logger.info('discord connected');
+			void core.recordConnection({ service: 'discord', event: 'connected' });
+		});
+		client.on(Events.ShardResume, () => {
+			logger.info('discord reconnected');
+			void core.recordConnection({ service: 'discord', event: 'connected' });
+		});
+		// discord.js reports a drop it will recover from as reconnecting, and only a final one as a disconnect.
+		client.on(Events.ShardReconnecting, () => {
+			logger.warn('discord reconnecting');
+			void core.recordConnection({ service: 'discord', event: 'disconnected', reason: 'reconnecting' });
+		});
+		client.on(Events.ShardDisconnect, (event) => {
+			logger.warn({ code: event.code }, 'discord disconnected');
+			void core.recordConnection({ service: 'discord', event: 'disconnected', reason: `close code ${event.code}` });
+		});
 		client.on(Events.ShardError, (err) => logger.warn({ err }, 'discord connection error'));
 		client.once(Events.ClientReady, (readyClient) => {
 			connected = readyClient;

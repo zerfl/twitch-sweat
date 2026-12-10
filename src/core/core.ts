@@ -116,19 +116,20 @@ export function createCore({
 	const mute = createMute(db, ports.clock);
 	const announcements = createAnnouncements(db, ports.clock);
 	generations.subscribe(createTwitchAnnouncer({ chat, mute, announcements }));
+	// ticket-14
+	const commandInvocations = createCommandInvocations(db, ports.clock, logger);
 	const discordInterface = createDiscordInterface({
 		discord: ports.discord,
 		...discord,
 		generations,
 		botAdmins,
 		announcements,
+		commandInvocations,
 		logger,
 	});
 	generations.subscribe(discordInterface.announce);
 	const sweatlingFeed = createSweatlingFeed({ db, imageHost: ports.imageHost, replayLimit });
 	generations.subscribe(({ result }) => (result.status === 'succeeded' ? sweatlingFeed.push() : undefined));
-	// ticket-14
-	const commandInvocations = createCommandInvocations(db, ports.clock, logger);
 	const runChatCommand = createChatCommands({
 		permissions,
 		botAdmins,

@@ -1,6 +1,7 @@
 import type { Logger } from 'pino';
 import type { Announcements } from './announcements.ts';
 import type { BotAdmins } from './bot-admins.ts';
+import type { CommandInvocations } from './command-invocations.ts';
 import type { FinishedGeneration, GenerationListener, GenerationService } from './generation/service.ts';
 import { thankedFor } from './generation/subscription.ts';
 import type { Discord } from './ports.ts';
@@ -19,6 +20,7 @@ export interface DiscordInterfaceDeps {
 	generations: GenerationService;
 	botAdmins: BotAdmins;
 	announcements: Announcements;
+	commandInvocations: CommandInvocations;
 	logger: Logger;
 }
 
@@ -52,6 +54,7 @@ export function createDiscordInterface({
 	generations,
 	botAdmins,
 	announcements,
+	commandInvocations,
 	logger,
 }: DiscordInterfaceDeps): DiscordInterface {
 	const tellOperator = (text: string) =>
@@ -132,14 +135,23 @@ export function createDiscordInterface({
 
 	return {
 		async handleDm({ authorId, text }) {
+			const [, name = '', args = ''] = /^(\S*)\s*([\s\S]*)$/.exec(text.trim()) ?? [];
+			const command = Object.hasOwn(commands, name) ? commands[name] : undefined;
+			// ticket-14
+			if (command) {
+				await commandInvocations.record({
+					command: name.slice(1),
+					source: 'discord',
+					callerUserId: null,
+					permitted: authorId === operatorId,
+				});
+			}
 			if (authorId !== operatorId) {
 				await discord
 					.dm(authorId, `This communication channel is not monitored. Please contact <@${operatorId}> directly.`)
 					.catch((err) => logger.error({ err, authorId }, 'discord reply not sent'));
 				return;
 			}
-			const [, name = '', args = ''] = /^(\S*)\s*([\s\S]*)$/.exec(text.trim()) ?? [];
-			const command = Object.hasOwn(commands, name) ? commands[name] : undefined;
 			if (!command) {
 				await tellOperator('Unknown command.');
 				return;

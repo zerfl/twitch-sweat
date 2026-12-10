@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { bootApp, type TestApp } from './harness/boot.ts';
+import { OPERATOR_DISCORD_ID } from './harness/discord.ts';
 import { BROADCASTER } from './harness/twitch.ts';
 
 const viewer = { id: '2001', login: 'some_viewer', displayName: 'Some_Viewer' };
@@ -40,6 +41,25 @@ test('every command use is recorded with command, caller, time and whether it wa
 			permitted: true,
 			created_at: new Date('2026-01-01T00:00:05.000Z'),
 		},
+	]);
+});
+
+test("the Operator's Discord commands are recorded, and a stranger's as not permitted", async () => {
+	const app = await bootApp();
+
+	await app.discord.dm(OPERATOR_DISCORD_ID, '!announce hello everyone');
+	await app.discord.dm(OPERATOR_DISCORD_ID, '!nosuchcommand');
+	await app.discord.dm('900000000000000777', '!addadmin me');
+	await app.discord.dm('900000000000000777', 'hi there');
+
+	const rows = await app.db
+		.selectFrom('command_invocations')
+		.select(['command', 'source', 'caller_user_id', 'permitted'])
+		.orderBy('id')
+		.execute();
+	expect(rows).toEqual([
+		{ command: 'announce', source: 'discord', caller_user_id: null, permitted: true },
+		{ command: 'addadmin', source: 'discord', caller_user_id: null, permitted: false },
 	]);
 });
 
