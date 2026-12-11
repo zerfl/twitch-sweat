@@ -42,7 +42,7 @@ test('an Announcement Twitch refuses is recorded as failed', async () => {
 test('while Muted a sub still gets its Sweatling, but neither success nor failure is posted to Twitch chat', async () => {
 	const app = await bootApp({ maxAttempts: 1 });
 
-	await app.twitch.say(BROADCASTER, '!mute');
+	await app.twitch.say(BROADCASTER, '!aimute');
 	expect(app.fakes.twitchChat.sent).toEqual([
 		'@thebroadcaster Muted. Sweatlings for subs are no longer announced in Twitch chat.',
 	]);
@@ -63,7 +63,7 @@ test('while Muted a sub still gets its Sweatling, but neither success nor failur
 
 test('while Muted the outcome of a Manual Generation and other command replies are still posted', async () => {
 	const app = await bootApp({ maxAttempts: 1 });
-	await app.twitch.say(BROADCASTER, '!mute');
+	await app.twitch.say(BROADCASTER, '!aimute');
 	app.fakes.twitchChat.sent.length = 0;
 
 	await app.twitch.say(BROADCASTER, '!aisweatling Bob');
@@ -84,13 +84,13 @@ test('while Muted the outcome of a Manual Generation and other command replies a
 	]);
 });
 
-test('after !unmute subs are announced in Twitch chat again', async () => {
+test('after !aiunmute subs are announced in Twitch chat again', async () => {
 	const app = await bootApp();
-	await app.twitch.say(BROADCASTER, '!mute');
+	await app.twitch.say(BROADCASTER, '!aimute');
 	await subscribes(app, viewer);
 	await app.idle();
 
-	await app.twitch.say(BROADCASTER, '!unmute');
+	await app.twitch.say(BROADCASTER, '!aiunmute');
 	await subscribes(app, other);
 	await app.idle();
 
@@ -106,7 +106,7 @@ test('after !unmute subs are announced in Twitch chat again', async () => {
 
 test('Mute survives a restart', async () => {
 	const app = await bootApp();
-	await app.twitch.say(BROADCASTER, '!mute');
+	await app.twitch.say(BROADCASTER, '!aimute');
 
 	await app.restart();
 	await subscribes(app);
@@ -116,14 +116,14 @@ test('Mute survives a restart', async () => {
 	expect(await announcements(app)).toMatchObject([{ status: 'muted' }]);
 });
 
-test('!mute and !unmute from someone who is not a Bot Admin are ignored', async () => {
+test('!aimute and !aiunmute from someone who is not a Bot Admin are ignored', async () => {
 	const app = await bootApp();
 
-	await app.twitch.say(viewer, '!mute');
+	await app.twitch.say(viewer, '!aimute');
 	await subscribes(app, other);
 	await app.idle();
-	await app.twitch.say(BROADCASTER, '!mute');
-	await app.twitch.say(viewer, '!unmute');
+	await app.twitch.say(BROADCASTER, '!aimute');
+	await app.twitch.say(viewer, '!aiunmute');
 	await subscribes(app, viewer);
 	await app.idle();
 

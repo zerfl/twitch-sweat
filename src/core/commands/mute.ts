@@ -4,7 +4,7 @@ import type { Command } from './command.ts';
 export function muteCommands(settings: Settings): Command[] {
 	return [
 		{
-			name: 'mute',
+			name: 'aimute',
 			permission: 'bot_admin',
 			async run({ caller }) {
 				await settings.setMuted(true);
@@ -12,7 +12,7 @@ export function muteCommands(settings: Settings): Command[] {
 			},
 		},
 		{
-			name: 'unmute',
+			name: 'aiunmute',
 			permission: 'bot_admin',
 			async run({ caller }) {
 				await settings.setMuted(false);

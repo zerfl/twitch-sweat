@@ -23,7 +23,7 @@ test('Mute is kept in the single settings row next to the Theme, and there is no
 	const app = await bootApp();
 
 	await app.twitch.say(BROADCASTER, '!settheme Pirates');
-	await app.twitch.say(BROADCASTER, '!mute');
+	await app.twitch.say(BROADCASTER, '!aimute');
 
 	const settings = await sql<{ theme: string; muted: boolean }>`select theme, muted from settings`.execute(app.db);
 	expect(settings.rows).toEqual([{ theme: 'Pirates', muted: true }]);

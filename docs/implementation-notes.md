@@ -166,7 +166,7 @@ Decision (found during research): the WebSocket cursor must not be the Generatio
 - Mute is its own single-row table `mute` (`singleton`, `muted`, `updated_at`), not a column on `settings`, because #8's `0008_settings` had not landed when this was built. `src/core/mute.ts` is the only code that reads or writes it, so folding it into `settings` later is one new migration (add `muted`, copy the value, drop `mute`) plus that file.
 - Twitch rows: a subscription Announcement is `muted`, `sent` or `failed`; the Twitch reply to a Manual Generation is also recorded (`sent` or `failed`, never `muted`). A Manual Generation issued from Discord gets no Twitch row.
 - `ChatOutbox.send(text, onOutcome?)`: the optional callback is told `sent` or `failed` when the message actually leaves, which can be later than `send` resolving if it waited for the chat rate limit. A message dropped at shutdown while waiting gets no row at all.
-- `!mute` / `!unmute` are idempotent and always confirm; nothing records who muted.
+- `!aimute` / `!aiunmute` are idempotent and always confirm; nothing records who muted.
 - `createTwitchAnnouncer` now takes `{ chat, mute, announcements }`.
 - Flaky under load, not caused by this ticket: with several agents running suites at once (load average above 15) tests hit the 20 s timeout at random, and `manual-generation.test.ts` "delivery sequence numbers follow the order Generations succeed in" can fail because the second Generation may reach the image model before the first, so `holdNext()` holds the wrong one.
 

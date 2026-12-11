@@ -155,8 +155,8 @@ test('a notice Twitch delivers twice is logged as a duplicate', async () => {
 test('command uses are logged, ignored ones included', async () => {
 	const app = await bootApp();
 
-	await app.twitch.say(viewer, '!mute');
-	await app.twitch.say(BROADCASTER, '!mute');
+	await app.twitch.say(viewer, '!aimute');
+	await app.twitch.say(BROADCASTER, '!aimute');
 	await app.discord.dm(OPERATOR_DISCORD_ID, '!announce hello');
 
 	expect(
@@ -168,8 +168,8 @@ test('command uses are logged, ignored ones included', async () => {
 			permitted,
 		})),
 	).toEqual([
-		{ level: INFO, command: 'mute', source: 'twitch', caller: 'cheese_wizard', permitted: false },
-		{ level: INFO, command: 'mute', source: 'twitch', caller: BROADCASTER.login, permitted: true },
+		{ level: INFO, command: 'aimute', source: 'twitch', caller: 'cheese_wizard', permitted: false },
+		{ level: INFO, command: 'aimute', source: 'twitch', caller: BROADCASTER.login, permitted: true },
 		{ level: INFO, command: 'announce', source: 'discord', caller: OPERATOR_DISCORD_ID, permitted: true },
 	]);
 });

@@ -62,7 +62,7 @@ test('a channel that cannot be reached does not keep the others from being told'
 
 test('each Discord Announcement is recorded per channel as sent or failed, and Mute does not withhold it', async () => {
 	const app = await bootApp();
-	await app.twitch.say(BROADCASTER, '!mute');
+	await app.twitch.say(BROADCASTER, '!aimute');
 	app.fakes.discord.failNext();
 
 	await app.twitch.notice({
