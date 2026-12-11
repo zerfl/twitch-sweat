@@ -42,7 +42,7 @@ export const sweatling = named(
 			.string()
 			.describe(
 				'What caused it: `sub`, `resub`, `sub_gift`, `community_sub_gift`, `gift_paid_upgrade`, `prime_paid_upgrade`, ' +
-					"`pay_it_forward` or `manual`. Imported Sweatlings have the old bot's kinds: `subscribing`, `gifting`, `manual`.",
+					"`pay_it_forward` or `manual`. An imported Sweatling whose event the old bot's log does not settle has one of the old kinds instead: `subscribing` (a sub of some kind) or `gifting` (the person gifted subs).",
 			),
 		theme: z.string().nullable().describe('The Theme in effect when it was made, if any.'),
 		style: z

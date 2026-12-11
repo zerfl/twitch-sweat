@@ -18,6 +18,22 @@ Deploy a release on the host with `scripts/deploy.sh` (see Releases below).
 
 Migrations are applied on every start. Postgres data lives in the `postgres-data` volume.
 
+### Trigger kinds from the old bot's log
+
+The first import can only say `subscribing`, `gifting` or `manual`. The old bot's `log.txt` names the event for most Sweatlings made since April 2024; this gives them the kind the new bot uses (`resub`, `sub_gift`, ...). Once, after the import above:
+
+```sh
+docker compose run --rm -v /path/to/old/data/log.txt:/old-log.txt:ro app \
+  node src/scripts/import-trigger-kinds.ts /old-log.txt --broadcaster <login> --dry-run
+```
+
+Outside Docker: `pnpm import:trigger-kinds /path/to/log.txt --broadcaster <login> --dry-run`. Read the summary, then run it without `--dry-run`. It needs only `DATABASE_URL`.
+
+- A Sweatling is changed only when the log's upload has its image ID, its name and its upload time, the log singles out one event for it, and that event fits the kind stored with the image. Everything else is left as it is and counted by reason in the summary.
+- Only the Trigger kind of imported Sweatlings changes; nothing is added. Against the real data it changes 53,419 of 58,979 and takes a few seconds.
+- Running it again changes nothing. To undo it, set `sub`, `resub`, `sub_gift`, `gift_paid_upgrade` and `prime_paid_upgrade` back to `subscribing`, and `community_sub_gift` and `pay_it_forward` back to `gifting`, where `source` is `import`.
+- How the log is read, and why, is in `docs/research/old-bot-log.md`.
+
 ## API documentation
 
 The bot documents itself: `/docs` (also `/`) is the reference for the HTTP API and the WebSocket, with a guide, a client library (`/sweatling-client.js`) and runnable examples (`/examples/...`). `/openapi.json` is the machine-readable description. Set `PUBLIC_URL` to the address clients use (`https://api.example.com`); everything served points there.

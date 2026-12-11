@@ -59,11 +59,29 @@ tokens, model names per Attempt, clean stops (so uptime could only be estimated)
 - Of the linked failures, 4,022 are "no credits remaining" from OpenAI outages; they would dominate any
   historical retry rate.
 
+## Trigger kinds: built (#19)
+
+`src/scripts/import-trigger-kinds.ts` relabels imported Sweatlings from the log (eras 3 to 5). What made it
+safe to do:
+
+- The kind stored with each image on Cloudflare (`subscribing`, `gifting`, `manual`) is a second record,
+  independent of the log. Across 53,420 Sweatlings for which the log names one event, it contradicts the
+  log once.
+- Logged and stored upload times never differ by more than five minutes.
+- A Trigger is not always followed by its first Attempt at once: the old bot queued Attempts behind its
+  rate limit, so after a mass gift the gap is minutes. Pairing is therefore by order per person (a Trigger
+  waits up to 30 minutes for that person's next first Attempt), not by a time window. A time window of two
+  seconds finds 49,763; pairing by order finds 53,419.
+- Left alone on the real data: 4,990 not in eras 3 to 5, 174 without a Trigger line though not stored as
+  manual, 151 where the log does not single out one Trigger, 102 where the name differs (the image was
+  stored under another spelling than the log's login), 1 contradiction.
+
 ## Decision, as of 2026-12-11
 
 - Statistics stay a clean cut: no reconstructed Attempts, failures or timings go into the tables that
   `/stats` reads. Retries, speed and tokens count only what the new bot recorded.
-- Prompts and real Trigger kinds for old Sweatlings are wanted in principle, not decided. If prompts are
+- Real Trigger kinds for old Sweatlings: decided and built, see above.
+- Prompts for old Sweatlings are wanted in principle, not decided. If prompts are
   imported they must not become `attempts` rows: such a row would carry no tokens or model and would be
   counted by the Attempt statistics. They need a place of their own.
 - Whether prompts are served to clients at all is undecided.

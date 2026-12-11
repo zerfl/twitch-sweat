@@ -38,7 +38,7 @@ const importedExample = {
 	imageUrl: 'https://i.curvyspiderwife.com/2CdRxhd4uj.png',
 	subjectName: 'leodurlevant',
 	recipient: { id: '129436796', login: 'leodurlevant', displayName: 'Leodurlevant' },
-	triggerKind: 'subscribing',
+	triggerKind: 'resub',
 	theme: null,
 	style: 'flat',
 	completedAt: '2026-12-10T17:56:32.377Z',
