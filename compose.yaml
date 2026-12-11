@@ -1,6 +1,6 @@
 # Works with `docker compose up` and `docker stack deploy`. To stay valid for both: no
 # `depends_on` conditions (the app waits for Postgres itself), no `container_name`, and the
-# only interpolated value has a default (stack deploy does not read .env for interpolation).
+# interpolated values all have defaults (stack deploy does not read .env for interpolation).
 services:
   app:
     image: ${APP_IMAGE:-twitch-sweat:latest}
@@ -9,7 +9,7 @@ services:
     environment:
       HTTP_PORT: '3000'
     ports:
-      - '${HTTP_PORT:-3000}:3000'
+      - '${HTTP_BIND:-0.0.0.0}:${HTTP_PORT:-3000}:3000'
     init: true
     stop_grace_period: 30s
     restart: unless-stopped

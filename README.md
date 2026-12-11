@@ -12,6 +12,8 @@ curl localhost:3000/health
 
 On a swarm: `docker build -t twitch-sweat:latest .`, then `docker stack deploy -c compose.yaml sweatling`. Stack deploy does not read `.env` for the published port; export `HTTP_PORT` to change it from 3000.
 
+The port is published on every interface. Behind a reverse proxy on the same host, set `HTTP_BIND=127.0.0.1` so only the proxy reaches it: Docker's published ports are not filtered by the host firewall.
+
 Migrations are applied on every start. Postgres data lives in the `postgres-data` volume.
 
 ## HTTP API
