@@ -49,7 +49,7 @@ node follow.mjs
 
 # Download a person's Sweatling images into a folder.
 curl -O {{API_URL}}/sweatling-client.js -O {{API_URL}}/examples/download.mjs
-node download.mjs cheese_wizard ./sweatlings
+node download.mjs myndzi ./sweatlings
 ```
 
 ## Paging

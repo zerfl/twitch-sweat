@@ -23,8 +23,8 @@ const sweatlingExample = {
 	id: 58980,
 	deliverySeq: 1,
 	imageUrl: 'https://i.curvyspiderwife.com/Rv89j7wNkM4.png',
-	subjectName: 'Cheese_Wizard',
-	recipient: { id: '2001', login: 'cheese_wizard', displayName: 'Cheese_Wizard' },
+	subjectName: 'myndzi',
+	recipient: { id: '25022069', login: 'myndzi', displayName: 'myndzi' },
 	triggerKind: 'resub',
 	theme: null,
 	style: 'ukiyoe',
@@ -90,7 +90,7 @@ export const examples = {
 			{ style: 'pixel', count: 9 },
 			{ style: 'ukiyoe', count: 7 },
 		],
-		topRecipients: [{ user: { id: '2001', login: 'cheese_wizard', displayName: 'Cheese_Wizard' }, sweatlings: 5 }],
+		topRecipients: [{ user: { id: '25022069', login: 'myndzi', displayName: 'myndzi' }, sweatlings: 5 }],
 		topGifters: [{ user: { id: '3001', login: 'generous', displayName: 'Generous' }, gifts: 40 }],
 		anonymousGifts: 12,
 		announcements: [
@@ -102,7 +102,7 @@ export const examples = {
 	},
 	UserStats: {
 		period: { from: null, to: '2027-02-01T00:00:00.000Z' },
-		user: { id: '2001', login: 'cheese_wizard', displayName: 'Cheese_Wizard' },
+		user: { id: '25022069', login: 'myndzi', displayName: 'myndzi' },
 		received: {
 			total: 6,
 			byOutcome: { succeeded: 5, failed: 1, pending: 0 },
@@ -154,7 +154,7 @@ const idOrLogin = {
 	required: true,
 	description: 'A Twitch user ID, or a current login in any case.',
 	schema: { type: 'string' },
-	example: 'cheese_wizard',
+	example: 'myndzi',
 };
 const instant = (name: string, description: string) => ({
 	name,
