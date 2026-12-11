@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Sweatling stats</title>
+		<style>
+			body {
+				margin: 0;
+				padding: 24px;
+				font:
+					15px/1.4 system-ui,
+					sans-serif;
+				background: #fafafa;
+				color: #222;
+				max-width: 900px;
+			}
+			header {
+				display: flex;
+				align-items: center;
+				gap: 16px;
+				margin-bottom: 20px;
+			}
+			h1 {
+				font-size: 20px;
+				margin: 0;
+			}
+			h2 {
+				font-size: 15px;
+				margin: 28px 0 10px;
+			}
+			select {
+				font: inherit;
+				padding: 6px 10px;
+				border-radius: 8px;
+				border: 1px solid #bbb;
+			}
+			#tiles {
+				display: grid;
+				grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+				gap: 12px;
+			}
+			.tile {
+				background: #fff;
+				border: 1px solid #e3e3e3;
+				border-radius: 8px;
+				padding: 12px 14px;
+			}
+			.tile b {
+				display: block;
+				font-size: 24px;
+			}
+			.tile span {
+				color: #666;
+				font-size: 13px;
+			}
+			.bar {
+				display: grid;
+				grid-template-columns: 160px 1fr 50px;
+				align-items: center;
+				gap: 10px;
+				margin: 4px 0;
+			}
+			.bar span:first-child {
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
+			.bar i {
+				display: block;
+				height: 14px;
+				background: #6441a5;
+				border-radius: 3px;
+				min-width: 2px;
+			}
+			.bar span:last-child {
+				text-align: right;
+				font-variant-numeric: tabular-nums;
+			}
+			.empty {
+				color: #888;
+			}
+		</style>
+	</head>
+	<body>
+		<header>
+			<h1>Sweatling stats</h1>
+			<select id="period">
+				<option value="1">Last 24 hours</option>
+				<option value="7">Last 7 days</option>
+				<option value="30" selected>Last 30 days</option>
+				<option value="">Since the start</option>
+			</select>
+		</header>
+		<div id="tiles"></div>
+		<h2>Styles</h2>
+		<div id="styles"></div>
+		<h2>Most Sweatlings received</h2>
+		<div id="recipients"></div>
+		<h2>Most subs gifted</h2>
+		<div id="gifters"></div>
+
+		<script type="module">
+			import { createSweatlingClient } from '{{API_URL}}/sweatling-client.js';
+
+			const api = createSweatlingClient();
+			const $ = (selector) => document.querySelector(selector);
+			const seconds = (ms) => (ms === null ? '—' : `${(ms / 1000).toFixed(1)} s`);
+			const percent = (ratio) => `${(ratio * 100).toFixed(1)} %`;
+
+			function tile(value, label) {
+				const box = Object.assign(document.createElement('div'), { className: 'tile' });
+				box.append(Object.assign(document.createElement('b'), { textContent: value }));
+				box.append(Object.assign(document.createElement('span'), { textContent: label }));
+				return box;
+			}
+
+			/** Horizontal bars, longest first. `rows` is [label, number][]. */
+			function bars(target, rows) {
+				const max = Math.max(1, ...rows.map(([, value]) => value));
+				target.replaceChildren(
+					...rows.map(([label, value]) => {
+						const row = Object.assign(document.createElement('div'), { className: 'bar' });
+						const fill = document.createElement('i');
+						fill.style.width = `${(value / max) * 100}%`;
+						const track = document.createElement('div');
+						track.append(fill);
+						row.append(
+							Object.assign(document.createElement('span'), { textContent: label }),
+							track,
+							Object.assign(document.createElement('span'), { textContent: value }),
+						);
+						return row;
+					}),
+				);
+				if (rows.length === 0)
+					target.append(
+						Object.assign(document.createElement('p'), { className: 'empty', textContent: 'Nothing in this period.' }),
+					);
+			}
+
+			async function show(days) {
+				// `from` takes an ISO date-time; leaving it out means "since the start".
+				const from = days ? new Date(Date.now() - days * 86_400_000) : undefined;
+				const stats = await api.stats({ from, top: 10 });
+
+				const { succeeded, failed } = stats.generations.byOutcome;
+				$('#tiles').replaceChildren(
+					tile(succeeded, 'Sweatlings made'),
+					tile(failed, 'failed for good'),
+					tile(percent(stats.attempts.retryRate), 'needed a retry'),
+					tile(seconds(stats.speed.generationMs.p50), 'typical time, sub to Sweatling'),
+					tile(seconds(stats.speed.imageMs.p50), 'typical image time'),
+					tile(percent(stats.uptime.ratio), 'uptime'),
+				);
+				bars(
+					$('#styles'),
+					stats.styles.toSorted((a, b) => b.count - a.count).map((s) => [s.style, s.count]),
+				);
+				bars(
+					$('#recipients'),
+					stats.topRecipients.map((r) => [r.user.displayName, r.sweatlings]),
+				);
+				bars(
+					$('#gifters'),
+					stats.topGifters.map((g) => [g.user.displayName, g.gifts]),
+				);
+			}
+
+			$('#period').addEventListener('change', (event) => show(Number(event.target.value)));
+			await show(30);
+		</script>
+	</body>
+</html>

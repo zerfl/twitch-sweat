@@ -79,7 +79,7 @@ try {
 	await twitch?.start(core);
 	// Not awaited: Discord being unreachable must not keep the bot from starting.
 	discord?.start(core);
-	const http = await startHttpServer({ core, port: config.HTTP_PORT, logger });
+	const http = await startHttpServer({ core, port: config.HTTP_PORT, publicUrl: config.PUBLIC_URL, logger });
 	logger.info('started');
 
 	let stopping = false;

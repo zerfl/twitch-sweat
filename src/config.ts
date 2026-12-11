@@ -46,6 +46,8 @@ export const configSchema = z.object({
 
 	DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
 	HTTP_PORT: int(0).max(65535).default(3000),
+	// Where clients reach the HTTP API; the documentation and examples it serves point there.
+	PUBLIC_URL: z.url({ protocol: /^https?$/ }).optional(),
 	LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal']).default('info'),
 });
 

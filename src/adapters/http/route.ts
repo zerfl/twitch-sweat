@@ -2,7 +2,9 @@ import type { Core } from '../../core/core.ts';
 
 export interface Reply {
 	status: number;
+	/** Sent as JSON, unless `contentType` is given: then it is text sent as it is. */
 	body: unknown;
+	contentType?: string;
 }
 
 export interface RouteRequest {

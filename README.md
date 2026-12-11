@@ -16,118 +16,18 @@ The port is published on every interface. Behind a reverse proxy on the same hos
 
 Migrations are applied on every start. Postgres data lives in the `postgres-data` volume.
 
-## HTTP API
+## API documentation
 
-Public, read-only, unauthenticated JSON, readable from any origin (CORS `*`).
+The bot documents itself: `/docs` (also `/`) is the reference for the HTTP API and the WebSocket, with a guide, a client library (`/sweatling-client.js`) and runnable examples (`/examples/...`). `/openapi.json` is the machine-readable description. Set `PUBLIC_URL` to the address clients use (`https://api.example.com`); everything served points there.
 
-| Request                                           | Answer                                                               |
-| ------------------------------------------------- | -------------------------------------------------------------------- |
-| `GET /sweatlings?limit=&before=`                  | Recent Sweatlings, newest first: `{ sweatlings: [...], nextCursor }` |
-| `GET /sweatlings/:id`                             | One Sweatling by Generation ID, or 404                               |
-| `GET /users/:idOrLogin/sweatlings?limit=&before=` | A person's Sweatlings, newest first, same paging                     |
-| `GET /stats?from=&to=&top=`                       | Summary statistics for a period (below)                              |
-| `GET /users/:idOrLogin/stats?from=&to=`           | One person's statistics for a period, or 404 for someone unknown     |
-| `GET /health`                                     | `{ status, app, database }`; 503 when the database is down           |
+The sources are in `src/adapters/http/docs/`:
 
-- Paging: `limit` is 1 to 100 (default 50). Pass a page's `nextCursor` as `before` to get the next older page; `nextCursor` is `null` on the last one.
-- `:idOrLogin` is a Twitch user ID or a current login (any case). Sweatlings made for a name that was not a Twitch account are found under that name. Someone unknown gets an empty list.
-- Only finished Sweatlings are served; pending and failed Generations never appear.
-- Errors are `{ error }` with status 400 (`bad_request`, with a `message`), 404 (`not_found`), 405 or 500.
+- `schemas.ts`: what the API answers, as zod schemas. `openapi.ts` generates the OpenAPI document from them and holds the paths, parameters and example answers.
+- `guide.md`: the introduction and the WebSocket guide.
+- `sweatling-client.js`: the client library, served as it is.
+- `examples/`: one HTML file per browser example (also opened in StackBlitz through `/examples/<name>/stackblitz`), and the Node scripts.
 
-A Sweatling:
-
-```json
-{
-	"id": 42,
-	"deliverySeq": 40,
-	"imageUrl": "https://imagedelivery.net/…/….png",
-	"subjectName": "Cheese_Wizard",
-	"recipient": { "id": "2001", "login": "cheese_wizard", "displayName": "Cheese_Wizard" },
-	"triggerKind": "manual",
-	"theme": null,
-	"style": "pixel",
-	"completedAt": "2026-03-04T05:06:07.000Z"
-}
-```
-
-`recipient` is `null` when the name is not a known Twitch account. `deliverySeq` is the order in which Sweatlings were finished, which is what lists are sorted by; `id` is not in that order. Sweatlings imported from the old bot have a `deliverySeq` of 0 or below, so `nextCursor` and `before` can be 0 or negative.
-
-### Statistics
-
-`from` (inclusive) and `to` (exclusive) are ISO 8601 dates or date-times (`2026-01-31`, `2026-01-31T12:00:00Z`). Without `to` the period ends now; without `from` it has no start. `top` (1 to 100, default 10) is the length of the two top lists. Everything is computed from the database on each request.
-
-`GET /stats`:
-
-```json
-{
-	"period": { "from": "2026-01-01T00:00:00.000Z", "to": "2026-02-01T00:00:00.000Z" },
-	"uptime": {
-		"periodSeconds": 2678400,
-		"upSeconds": 2671200,
-		"ratio": 0.9973,
-		"processStarts": 3,
-		"connections": {
-			"twitch": { "connected": 4, "disconnected": 1 },
-			"discord": { "connected": 3, "disconnected": 0 }
-		}
-	},
-	"generations": {
-		"total": 120,
-		"byOutcome": { "succeeded": 115, "failed": 4, "pending": 1 },
-		"byTriggerKind": [{ "triggerKind": "sub_gift", "succeeded": 60, "failed": 2, "pending": 0 }]
-	},
-	"skippedTriggers": [{ "reason": "opted_out", "count": 7 }],
-	"attempts": {
-		"total": 131,
-		"retries": 11,
-		"failed": 15,
-		"retryRate": 0.0756,
-		"failuresByStage": { "text": 1, "image": 13, "upload": 1 }
-	},
-	"speed": {
-		"textMs": { "count": 131, "avg": 2100.5, "p50": 1900, "p95": 4200 },
-		"imageMs": { "count": 130, "avg": 21000, "p50": 19500, "p95": 41000 },
-		"uploadMs": { "count": 116, "avg": 800, "p50": 700, "p95": 1500 },
-		"generationMs": { "count": 119, "avg": 26000, "p50": 23000, "p95": 60000 }
-	},
-	"tokens": {
-		"text": [{ "model": "gpt-5", "inputTokens": 117900, "outputTokens": 19650 }],
-		"image": [{ "model": "gpt-image-2", "inputTokens": 20800, "outputTokens": 137280 }]
-	},
-	"styles": [{ "style": "pixel", "count": 9 }],
-	"topRecipients": [
-		{ "user": { "id": "2001", "login": "cheese_wizard", "displayName": "Cheese_Wizard" }, "sweatlings": 5 }
-	],
-	"topGifters": [{ "user": { "id": "3001", "login": "generous", "displayName": "Generous" }, "gifts": 40 }],
-	"anonymousGifts": 12,
-	"announcements": [{ "destination": "twitch", "sent": 100, "muted": 12, "failed": 1 }],
-	"commands": [{ "command": "aisweatling", "permitted": 14, "denied": 3 }]
-}
-```
-
-- `uptime`: a process run counts as up from its start to its clean stop, or to its last heartbeat (every 30 s) if it crashed; the still-running one counts up to its last heartbeat. Without `from` the period starts at the first recorded start. `connections` counts the connects and disconnects of the Twitch and Discord connections.
-- Generations, and the Attempts, speed, tokens and Styles that belong to them, are counted in the period the Generation was created in. Skipped Triggers, Announcements and commands are counted by their own time. A Generation that ended as skipped (its Recipient opted out, or its Gifter was banned, before an Attempt was due) is not in `generations` or `speed`; it shows up under `skippedTriggers`.
-- `retryRate`: the share of the Generations that ran at all which needed more than one Attempt. `retries` counts the Attempts after the first.
-- `speed`: milliseconds; each stage over every Attempt that reached it, `generationMs` from Trigger to success or final failure. `avg`, `p50` and `p95` are `null` when `count` is 0.
-- `topRecipients` ranks by Sweatlings received (succeeded Generations); `topGifters` by subs gifted: the size of each mass gift plus every single gifted sub, whether or not its recipient got a Sweatling (opted out, Banned Gifter). `anonymousGifts` is the same count for Gifters Twitch does not name.
-
-`GET /users/:idOrLogin/stats` (`:idOrLogin` as for Sweatlings, but a name that never was a Twitch account is 404):
-
-```json
-{
-	"period": { "from": null, "to": "2026-02-01T00:00:00.000Z" },
-	"user": { "id": "2001", "login": "cheese_wizard", "displayName": "Cheese_Wizard" },
-	"received": { "total": 6, "byOutcome": { "succeeded": 5, "failed": 1, "pending": 0 }, "byTriggerKind": [] },
-	"firstSweatlingAt": "2026-01-03T18:22:10.000Z",
-	"lastSweatlingAt": "2026-01-29T20:01:44.000Z",
-	"styles": [{ "style": "pixel", "count": 2 }],
-	"giftsGiven": 3,
-	"skippedTriggers": [{ "reason": "opted_out", "count": 1 }],
-	"commands": [{ "command": "myai", "permitted": 4, "denied": 0 }]
-}
-```
-
-`received`, `styles` and `skippedTriggers` are about Generations with this person as Recipient; `commands` are the chat commands they typed.
+`test/docs.test.ts` keeps it true: it fails when a route is not in the document, when an example does not fit its schema, when a real answer has a field the schema lacks, when a link in the guide is dead, and it runs the guide's WebSocket client and the Node examples against a real server. `test/sweatling-client.test.ts` covers the client library.
 
 ## Authorize the bot account
 
@@ -171,24 +71,6 @@ Against the real account it lists about 64,000 images and takes about two minute
 - Names are resolved to Twitch accounts. An Opt-out, Banned Gifter or Meaning whose name is no longer an account is kept under the name, and such an Opt-out still blocks whoever uses that name.
 - Running it again adds nothing. What is already in the database wins: an existing Theme or Meaning is not replaced, and an Opt-out someone removed in the new bot comes back if the import is run afterwards, so do not run it again once the bot is in use.
 - Imported Sweatlings are always listed as older than the ones the new bot makes, in the order they were uploaded, whenever the import runs. Their `deliverySeq` is 0 or negative, and they are not sent over the WebSocket.
-
-## WebSocket
-
-Public and read-only, on the HTTP port: `ws://<host>:<HTTP_PORT>/ws`. Every message is a JSON text frame.
-
-```json
-{ "type": "sweatling", "seq": 40, "sweatling": { "id": 42, "deliverySeq": 40, "imageUrl": "…", "subjectName": "Cheese_Wizard", "…": "…" } }
-{ "type": "too_far_behind", "replayLimit": 100 }
-{ "type": "live", "seq": 40 }
-```
-
-- `sweatling`: one per succeeded Generation; `sweatling` is the same object the HTTP API serves. `seq` is its `deliverySeq`: it only grows, in the order Generations succeed, and is not the Generation ID (`sweatling.id`).
-- Reconnecting: remember the highest `seq` received and connect to `/ws?after=<seq>`. Everything newer is sent in order, read from the database, so it also covers a restart of the bot. Then comes `live`, then new Sweatlings as they succeed; none is skipped or sent twice.
-- Without `after` nothing is replayed: `live` comes first and its `seq` is the newest sequence that exists.
-- `too_far_behind`: more than `replayLimit` (100) Sweatlings are newer than `after`. None are replayed; `live` follows with the newest `seq`, and the connection delivers everything after that. Fetch the ones between your cursor and that `seq` from `GET /sweatlings`.
-- A `live.seq` lower than the cursor sent means the server has less than the client thought (a reset database); continue from `live.seq`.
-- `after` must be a whole number; anything else is refused with HTTP 400. Anything a client sends after connecting is ignored (frames over 1 KiB close the connection).
-- The server pings every 30 s and drops a client that has not answered by the next ping. Browsers and most libraries answer automatically.
 
 ## Develop
 

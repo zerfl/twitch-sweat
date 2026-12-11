@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Sweatling person lookup</title>
+		<style>
+			body {
+				margin: 0;
+				padding: 24px;
+				font:
+					15px/1.4 system-ui,
+					sans-serif;
+				background: #fafafa;
+				color: #222;
+				max-width: 900px;
+			}
+			h1 {
+				font-size: 20px;
+				margin: 0 0 16px;
+			}
+			form {
+				display: flex;
+				gap: 8px;
+				margin-bottom: 20px;
+			}
+			input,
+			button {
+				font: inherit;
+				padding: 8px 12px;
+				border-radius: 8px;
+				border: 1px solid #bbb;
+			}
+			input {
+				flex: 1;
+				max-width: 280px;
+			}
+			button {
+				background: #6441a5;
+				color: #fff;
+				border-color: #6441a5;
+				cursor: pointer;
+			}
+			#facts {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 10px;
+				margin-bottom: 20px;
+			}
+			#facts div {
+				background: #fff;
+				border: 1px solid #e3e3e3;
+				border-radius: 8px;
+				padding: 8px 14px;
+			}
+			#facts b {
+				display: block;
+				font-size: 20px;
+			}
+			#grid {
+				display: grid;
+				grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+				gap: 12px;
+			}
+			#grid img {
+				width: 100%;
+				aspect-ratio: 1;
+				object-fit: cover;
+				border-radius: 8px;
+				background: #eee;
+				display: block;
+			}
+			#grid small {
+				color: #888;
+			}
+		</style>
+	</head>
+	<body>
+		<h1>Whose Sweatlings?</h1>
+		<form>
+			<input name="login" placeholder="Twitch login or user ID" required autofocus />
+			<button>Look up</button>
+		</form>
+		<p id="message"></p>
+		<div id="facts"></div>
+		<div id="grid"></div>
+
+		<script type="module">
+			import { createSweatlingClient } from '{{API_URL}}/sweatling-client.js';
+
+			const api = createSweatlingClient();
+			const form = document.querySelector('form');
+			const message = document.querySelector('#message');
+			const facts = document.querySelector('#facts');
+			const grid = document.querySelector('#grid');
+
+			const fact = (value, label) => {
+				const box = document.createElement('div');
+				box.append(Object.assign(document.createElement('b'), { textContent: value }), label);
+				return box;
+			};
+
+			async function lookUp(login) {
+				message.textContent = 'Looking…';
+				facts.replaceChildren();
+				grid.replaceChildren();
+
+				// Both requests at once. userStats() is null for someone the bot has never seen.
+				const [page, stats] = await Promise.all([api.forUser(login, { limit: 24 }), api.userStats(login)]);
+
+				if (page.sweatlings.length === 0 && !stats) {
+					message.textContent = `Nothing found for “${login}”.`;
+					return;
+				}
+				message.textContent = stats ? `${stats.user.displayName} (Twitch ID ${stats.user.id})` : login;
+				if (stats) {
+					const first = stats.firstSweatlingAt ? new Date(stats.firstSweatlingAt).toLocaleDateString() : '—';
+					const favourite = stats.styles.toSorted((a, b) => b.count - a.count)[0]?.style ?? '—';
+					facts.append(
+						fact(stats.received.byOutcome.succeeded, 'Sweatlings'),
+						fact(stats.giftsGiven, 'subs gifted'),
+						fact(favourite, 'most common style'),
+						fact(first, 'first Sweatling'),
+					);
+				}
+				for (const sweatling of page.sweatlings) {
+					const cell = document.createElement('div');
+					const img = Object.assign(document.createElement('img'), {
+						src: sweatling.imageUrl,
+						alt: sweatling.subjectName,
+						loading: 'lazy',
+					});
+					const when = new Date(sweatling.completedAt).toLocaleDateString();
+					cell.append(
+						img,
+						Object.assign(document.createElement('small'), {
+							textContent: `${when} · ${sweatling.style ?? 'no style'}`,
+						}),
+					);
+					grid.append(cell);
+				}
+			}
+
+			form.addEventListener('submit', (event) => {
+				event.preventDefault();
+				const login = new FormData(form).get('login').trim().replace(/^@/, '');
+				history.replaceState(null, '', `?login=${encodeURIComponent(login)}`);
+				lookUp(login).catch((error) => (message.textContent = `Failed: ${error.message}`));
+			});
+
+			// ?login=someone in the address looks them up straight away.
+			const preset = new URLSearchParams(location.search).get('login');
+			if (preset) {
+				form.elements.login.value = preset;
+				form.requestSubmit();
+			}
+		</script>
+	</body>
+</html>

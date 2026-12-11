@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Sweatling live wall</title>
+		<style>
+			body {
+				margin: 0;
+				padding: 24px;
+				font:
+					15px/1.4 system-ui,
+					sans-serif;
+				background: #14141c;
+				color: #eee;
+			}
+			header {
+				display: flex;
+				align-items: center;
+				gap: 12px;
+				margin-bottom: 20px;
+			}
+			h1 {
+				font-size: 20px;
+				margin: 0;
+			}
+			#status {
+				font-size: 13px;
+				padding: 3px 10px;
+				border-radius: 99px;
+				background: #444;
+			}
+			#status.live {
+				background: #1f8f4e;
+			}
+			#wall {
+				display: grid;
+				grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+				gap: 14px;
+			}
+			figure {
+				margin: 0;
+				background: #22222e;
+				border-radius: 10px;
+				overflow: hidden;
+				animation: pop 0.5s ease-out;
+			}
+			figure img {
+				display: block;
+				width: 100%;
+				aspect-ratio: 1;
+				object-fit: cover;
+				background: #333;
+			}
+			figcaption {
+				padding: 8px 10px;
+			}
+			figcaption small {
+				display: block;
+				color: #999;
+			}
+			@keyframes pop {
+				from {
+					transform: scale(0.6);
+					opacity: 0;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<header>
+			<h1>Sweatling live wall</h1>
+			<span id="status">connecting</span>
+		</header>
+		<div id="wall"></div>
+
+		<script type="module">
+			import { createSweatlingClient } from '{{API_URL}}/sweatling-client.js';
+
+			const api = createSweatlingClient();
+			const wall = document.querySelector('#wall');
+			const status = document.querySelector('#status');
+
+			function card(sweatling) {
+				const figure = document.createElement('figure');
+				const img = Object.assign(document.createElement('img'), {
+					src: sweatling.imageUrl,
+					alt: sweatling.subjectName,
+				});
+				const caption = document.createElement('figcaption');
+				const when = new Date(sweatling.completedAt).toLocaleString();
+				caption.append(sweatling.subjectName, Object.assign(document.createElement('small'), { textContent: when }));
+				figure.append(img, caption);
+				return figure;
+			}
+
+			// 1. Fill the wall with the newest Sweatlings over HTTP.
+			const { sweatlings } = await api.recent({ limit: 12 });
+			wall.append(...sweatlings.map(card));
+
+			// 2. Follow the WebSocket from the newest one shown, so nothing made in between is missed.
+			//    follow() reconnects by itself and delivers each Sweatling exactly once, in order.
+			api.follow({
+				after: sweatlings[0]?.deliverySeq ?? 0,
+				onSweatling: (sweatling) => wall.prepend(card(sweatling)),
+				onStatus: (state) => {
+					status.textContent = state.replace('_', ' ');
+					status.className = state;
+				},
+			});
+		</script>
+	</body>
+</html>

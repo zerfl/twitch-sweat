@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Sweatling gallery</title>
+		<style>
+			body {
+				margin: 0;
+				padding: 24px;
+				font:
+					15px/1.4 system-ui,
+					sans-serif;
+				background: #fafafa;
+				color: #222;
+			}
+			h1 {
+				font-size: 20px;
+				margin: 0 0 4px;
+			}
+			#count {
+				color: #777;
+				margin: 0 0 20px;
+			}
+			#grid {
+				display: grid;
+				grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+				gap: 12px;
+			}
+			a.tile {
+				display: block;
+				text-decoration: none;
+				color: inherit;
+				background: #fff;
+				border: 1px solid #e3e3e3;
+				border-radius: 8px;
+				overflow: hidden;
+			}
+			a.tile img {
+				display: block;
+				width: 100%;
+				aspect-ratio: 1;
+				object-fit: cover;
+				background: #eee;
+			}
+			a.tile span {
+				display: block;
+				padding: 6px 8px;
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
+			a.tile small {
+				color: #888;
+			}
+			button {
+				margin: 24px auto;
+				display: block;
+				padding: 10px 28px;
+				font: inherit;
+				border-radius: 8px;
+				border: 1px solid #bbb;
+				background: #fff;
+				cursor: pointer;
+			}
+			button:disabled {
+				opacity: 0.5;
+				cursor: default;
+			}
+		</style>
+	</head>
+	<body>
+		<h1>Sweatling gallery</h1>
+		<p id="count">Loading…</p>
+		<div id="grid"></div>
+		<button id="more">Load more</button>
+
+		<script type="module">
+			import { createSweatlingClient } from '{{API_URL}}/sweatling-client.js';
+
+			const api = createSweatlingClient();
+			const grid = document.querySelector('#grid');
+			const more = document.querySelector('#more');
+			const count = document.querySelector('#count');
+
+			// The cursor of the next older page. null once the last page has been shown.
+			let before = null;
+			let shown = 0;
+
+			async function loadPage() {
+				more.disabled = true;
+				const page = await api.recent({ limit: 48, before });
+				for (const sweatling of page.sweatlings) {
+					const tile = Object.assign(document.createElement('a'), {
+						className: 'tile',
+						href: sweatling.imageUrl,
+						target: '_blank',
+					});
+					const img = Object.assign(document.createElement('img'), {
+						src: sweatling.imageUrl,
+						alt: sweatling.subjectName,
+						loading: 'lazy',
+					});
+					const label = document.createElement('span');
+					const style = Object.assign(document.createElement('small'), { textContent: ` ${sweatling.style ?? ''}` });
+					label.append(sweatling.subjectName, style);
+					tile.append(img, label);
+					grid.append(tile);
+				}
+				shown += page.sweatlings.length;
+				before = page.nextCursor;
+				count.textContent = `${shown} shown` + (before === null ? ', that is all of them.' : '');
+				more.disabled = false;
+				more.hidden = before === null;
+			}
+
+			more.addEventListener('click', loadPage);
+			await loadPage();
+		</script>
+	</body>
+</html>
