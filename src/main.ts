@@ -9,6 +9,7 @@ import { createTwitchAdapter } from './adapters/twitch/twitch.ts';
 import { ConfigError, loadConfig, type Config } from './config.ts';
 import { createCore } from './core/core.ts';
 import type { Ports } from './core/ports.ts';
+import { VERSION } from './version.ts';
 import { createDatabase, waitForDatabase } from './db/database.ts';
 
 let config: Config;
@@ -80,7 +81,7 @@ try {
 	// Not awaited: Discord being unreachable must not keep the bot from starting.
 	discord?.start(core);
 	const http = await startHttpServer({ core, port: config.HTTP_PORT, publicUrl: config.PUBLIC_URL, logger });
-	logger.info('started');
+	logger.info({ version: VERSION }, 'started');
 
 	let stopping = false;
 	const shutdown = async (signal: string) => {

@@ -14,6 +14,8 @@ On a swarm: `docker build -t twitch-sweat:latest .`, then `docker stack deploy -
 
 The port is published on every interface. Behind a reverse proxy on the same host, set `HTTP_BIND=127.0.0.1` so only the proxy reaches it: Docker's published ports are not filtered by the host firewall.
 
+Deploy a release on the host with `scripts/deploy.sh` (see Releases below).
+
 Migrations are applied on every start. Postgres data lives in the `postgres-data` volume.
 
 ## API documentation
@@ -71,6 +73,21 @@ Against the real account it lists about 64,000 images and takes about two minute
 - Names are resolved to Twitch accounts. An Opt-out, Banned Gifter or Meaning whose name is no longer an account is kept under the name, and such an Opt-out still blocks whoever uses that name.
 - Running it again adds nothing. What is already in the database wins: an existing Theme or Meaning is not replaced, and an Opt-out someone removed in the new bot comes back if the import is run afterwards, so do not run it again once the bot is in use.
 - Imported Sweatlings are always listed as older than the ones the new bot makes, in the order they were uploaded, whenever the import runs. Their `deliverySeq` is 0 or negative, and they are not sent over the WebSocket.
+
+## Releases
+
+The version lives in `package.json` and is shown by `/health`, the API reference and the `started` log line. It follows semver for clients of the API: major when they must change, minor for additions and for chat command changes, patch for the rest.
+
+```sh
+pnpm release minor            # or patch, major, or an exact x.y.z: sets the version, commits and tags vX.Y.Z
+git push --follow-tags
+
+# on the host, in the checkout
+scripts/deploy.sh             # pulls, builds the release as twitch-sweat:X.Y.Z, starts it, checks /health
+scripts/deploy.sh 2.1.0       # back to an earlier release, from its image
+```
+
+`deploy.sh` refuses a commit that is not a release. Going back does not undo database migrations.
 
 ## Develop
 

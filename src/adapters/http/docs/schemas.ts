@@ -70,6 +70,7 @@ export const health = named(
 	'Whether the bot is up.',
 	z.strictObject({
 		status: z.enum(['ok', 'unavailable']),
+		version: z.string().describe('The release that is running, e.g. `2.1.1`. Major changes when clients must change.'),
 		app: z.literal('up'),
 		database: z.enum(['up', 'down']),
 	}),

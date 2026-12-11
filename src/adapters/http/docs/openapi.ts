@@ -1,6 +1,7 @@
 // The OpenAPI document served at /openapi.json. test/docs.test.ts fails when a route is missing here,
 // when an example below is not what its schema says, or when a real answer does not fit its schema.
 import { z } from 'zod';
+import { VERSION } from '../../../version.ts';
 import { registry } from './schemas.ts';
 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
@@ -56,7 +57,7 @@ const generationCountsExample = {
 export const examples = {
 	Sweatling: sweatlingExample,
 	SweatlingPage: { sweatlings: [sweatlingExample, importedExample], nextCursor: 0 },
-	Health: { status: 'ok', app: 'up', database: 'up' },
+	Health: { status: 'ok', version: VERSION, app: 'up', database: 'up' },
 	Error: { error: 'bad_request', message: 'limit must be a number from 1 to 100' },
 	Stats: {
 		period: { from: '2027-01-01T00:00:00.000Z', to: '2027-02-01T00:00:00.000Z' },
@@ -172,7 +173,7 @@ export function openApiDocument(publicUrl: string, guide: string) {
 		openapi: '3.1.0',
 		info: {
 			title: 'Sweatling API',
-			version: '2.0.0',
+			version: VERSION,
 			description: guide,
 		},
 		servers: [{ url: publicUrl }],
@@ -282,7 +283,7 @@ export function openApiDocument(publicUrl: string, guide: string) {
 							content: {
 								'application/json': {
 									schema: ref('Health'),
-									example: { status: 'unavailable', app: 'up', database: 'down' },
+									example: { status: 'unavailable', version: VERSION, app: 'up', database: 'down' },
 								},
 							},
 						},

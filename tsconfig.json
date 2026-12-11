@@ -18,7 +18,7 @@
 		"skipLibCheck": true,
 		"forceConsistentCasingInFileNames": true
 	},
-	"include": ["src", "test", "vitest.config.ts"],
+	"include": ["src", "test", "scripts", "vitest.config.ts"],
 	// Served to be downloaded next to the client library, which is not next to them here.
 	"exclude": ["src/adapters/http/docs/examples"]
 }

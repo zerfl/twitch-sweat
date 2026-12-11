@@ -7,6 +7,7 @@ import { findRoute, notFound, type Reply, type Route } from './route.ts';
 import { sweatlingRoutes } from './sweatling-routes.ts';
 import { statsRoutes } from './stats-routes.ts';
 import { docsRoutes } from './docs/docs-routes.ts';
+import { VERSION } from '../../version.ts';
 
 export interface HttpServerOptions {
 	core: Core;
@@ -31,7 +32,7 @@ export const apiRoutes: Route[] = [
 		handler: async (core) => {
 			const health = await core.health();
 			const ok = health.database === 'up';
-			return { status: ok ? 200 : 503, body: { status: ok ? 'ok' : 'unavailable', ...health } };
+			return { status: ok ? 200 : 503, body: { status: ok ? 'ok' : 'unavailable', version: VERSION, ...health } };
 		},
 	},
 	...sweatlingRoutes,

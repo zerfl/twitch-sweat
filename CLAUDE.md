@@ -26,6 +26,16 @@ A core that never imports an SDK, ports it depends on, adapters around it. Node 
 - `src/db/`: `database.ts` (Kysely on `pg`; bigint columns are read as `number`), `schema.ts` (table types), `migrations/` plus the list in `migrate.ts`. `core.start()` applies migrations.
 - `test/harness/`: `bootApp()` in `boot.ts` starts the core with every port faked (`fakes.ts`), a fresh database in the run's shared Testcontainers Postgres, and the real HTTP adapter on an ephemeral port. `runMain()` in `process.ts` runs `src/main.ts` as a child process, with `TWITCH_ENABLED=false` and `DISCORD_ENABLED=false` so dummy credentials never reach Twitch or Discord.
 
+### Releases
+
+The version is in `package.json` and nowhere else; `src/version.ts` reads it for `/health`, the API reference and the `started` log line. It follows semver, judged by what clients of the HTTP API and the WebSocket see:
+
+- major: a client has to change (a field, endpoint or WebSocket message removed, renamed or changed in meaning).
+- minor: something new a client can ignore (a field, endpoint, message type), and any new, renamed or removed chat or Operator command.
+- patch: fixes, wording, documentation, internals.
+
+Ordinary commits never touch the version. When work is to go live: `pnpm release patch|minor|major` on a clean `main` (it sets the version, commits `chore(release): vX.Y.Z` and tags it; never do these by hand), taking the highest level among the commits since the last tag (`git log $(git describe --tags --abbrev=0)..`), then `git push --follow-tags`. On the host, `scripts/deploy.sh` in the checkout pulls, refuses anything but a release, builds it, keeps it as `twitch-sweat:X.Y.Z` and starts it; `scripts/deploy.sh X.Y.Z` goes back to an earlier image. Deploying is the owner's call: ask first.
+
 ### Tests
 
 `pnpm test` (needs Docker) and `pnpm typecheck`. Tests go through `bootApp()`: act as the outside world would, assert on `app.get(path)`, messages recorded by fakes, and rows via `app.db`. Twitch input is `app.twitch.say(user, text)` and `app.twitch.notice({...})` (`test/harness/twitch.ts`, which also exports `BROADCASTER`); what the bot said in chat is `app.fakes.twitchChat.sent`, and `app.fakes.twitchChat.failNext()` makes a send fail. Discord input is `app.discord.dm(authorId, text)` (`test/harness/discord.ts`, which also exports `OPERATOR_DISCORD_ID` and `DISCORD_CHANNELS`); what the bot sent is `app.fakes.discord.posts` (channel messages) and `app.fakes.discord.dms`, and `app.fakes.discord.failNext()` makes a send fail. `app.restart()` reboots on the same database. Time only moves through `app.fakes.clock.advance(ms)`, which runs due timers and awaits them. Core code takes time from `ports.clock` (`now`, `every`, `after`), never `Date.now()` or real timers.
