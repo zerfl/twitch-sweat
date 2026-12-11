@@ -76,6 +76,23 @@ safe to do:
   manual, 151 where the log does not single out one Trigger, 102 where the name differs (the image was
   stored under another spelling than the log's login), 1 contradiction.
 
+## Trigger kinds for era 2: measured, not built (#20)
+
+A read-only pass over era 2 (lines tied together by login instead of an Attempt ID), on 2026-12-11 after
+#19 had run:
+
+- 4,850 uploads logged, 4,779 of them to Cloudflare. For 4,674 the log names one event and the kind
+  stored with the image agrees; there is no contradiction at all. That would leave about 720 imported
+  Sweatlings with an old kind.
+- Left over: 123 images not among the imported Sweatlings, 22 without a Trigger line though stored as
+  `subscribing` or `gifting`, 17 unclear, 4 with another name. 22 uploads happened while two or more
+  Attempts of the same person were open.
+- The upload time check of #19 cannot be used as it is: in era 2 the stored time is the logged time plus
+  exactly one hour (3,449 Sweatlings, January to March) or two (1,274, April), to within a second. That is
+  the Berlin offset, so one of the two clocks was local time then; from era 3 on they agree. The check for
+  era 2 has to be "exactly one or two hours apart", which is as strict as the five minutes of #19. Which
+  side is right is not known: if it is the log, `created_at` of these Sweatlings is one or two hours late.
+
 ## Decision, as of 2026-12-11
 
 - Statistics stay a clean cut: no reconstructed Attempts, failures or timings go into the tables that
