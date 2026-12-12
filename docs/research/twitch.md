@@ -113,6 +113,7 @@ Naming trap: Twitch's `*_user_login` is Twurple's `*Name`; Twitch's `*_user_name
 - In `sub_gift` and `community_sub_gift` the **Gifter is the chatter**: `chatterId`/`chatterName`/`chatterDisplayName`, and anonymity is `chatterIsAnonymous`. There is no `gifter*` getter on those two.
 - `sub_gift.communityGiftId` equals the `id` of the `community_sub_gift` notice it belongs to; null for a single gift. Do not assume the `community_sub_gift` notice arrives before its `sub_gift`s (order not verified).
 - What `chatterId`/`chatterName` contain when `chatterIsAnonymous` is true is **unverified**; branch on the flag, never on the name.
+- Read from the types and docs, never checked against a live notice when the bot was written: that `message_id` is identical on a redelivery; that an anonymous mass gift delivers its `sub_gift`s with `chatterIsAnonymous` true; what `sub.durationMonths` and `resub.cumulativeMonths` count; that `sourceBroadcasterId` is null outside shared chat.
 - Each notice has its own `messageId`; the mass-gift notice and each of its `sub_gift`s are separate messages.
 - Other members of the union to ignore: `raid`, `unraid`, `announcement`, `bits_badge_tier`, `charity_donation`, `watch_streak`, and all `shared_chat_*`.
 
