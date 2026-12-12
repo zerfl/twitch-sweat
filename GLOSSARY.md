@@ -25,7 +25,7 @@ A person allowed to run privileged commands. The Broadcaster is always one and c
 _Avoid_: Mod, moderator
 
 **Operator**:
-The one person who runs the instance. They reach the bot privately over Discord, where they can post to the Discord channels, issue Manual Generations, and add or remove Bot Admins.
+The one person who runs the instance. They reach the bot privately over Discord, where they can post to the Discord channels, issue Manual Generations, add or remove Bot Admins, and retire Styles or bring them back.
 _Avoid_: Discord admin, owner
 
 **Opt-out**:

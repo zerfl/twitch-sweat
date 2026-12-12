@@ -5,6 +5,7 @@ import type { CommandInvocations } from './command-invocations.ts';
 import type { FinishedGeneration, GenerationListener, GenerationService } from './generation/service.ts';
 import { thankedFor } from './generation/subscription.ts';
 import type { Discord } from './ports.ts';
+import { styleChangeReply, stylesInUseReply, type Styles } from './styles.ts';
 import { VOTE_EMOJI } from './votes.ts';
 
 /** A private message to the bot, as plain data. The Discord adapter builds these; tests build them by hand. */
@@ -20,6 +21,7 @@ export interface DiscordInterfaceDeps {
 	operatorId: string;
 	generations: GenerationService;
 	botAdmins: BotAdmins;
+	styles: Styles;
 	announcements: Announcements;
 	commandInvocations: CommandInvocations;
 	logger: Logger;
@@ -54,6 +56,7 @@ export function createDiscordInterface({
 	operatorId,
 	generations,
 	botAdmins,
+	styles,
 	announcements,
 	commandInvocations,
 	logger,
@@ -61,7 +64,16 @@ export function createDiscordInterface({
 	const tellOperator = (text: string) =>
 		discord.dm(operatorId, text).catch((err) => logger.error({ err }, 'discord reply to the Operator not sent'));
 
+	const changeStyle = (name: string, apply: Styles['retire']) => async (args: string) => {
+		const keyword = args.split(/\s+/)[0];
+		if (!keyword) return tellOperator(`Usage: ${name} <style>`);
+		await tellOperator(styleChangeReply(await apply(keyword), keyword));
+	};
+
 	const commands: Record<string, (args: string) => Promise<unknown>> = {
+		'!airetirestyle': changeStyle('!airetirestyle', styles.retire),
+		'!aiunretirestyle': changeStyle('!aiunretirestyle', styles.unretire),
+		'!aistyles': async () => tellOperator(stylesInUseReply(await styles.keywordsInUse())),
 		async '!announce'(text) {
 			if (!text) return tellOperator('Please provide an announcement.');
 			await tellOperator(`Announcing: ${text}`);

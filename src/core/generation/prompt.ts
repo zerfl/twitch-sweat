@@ -1,12 +1,12 @@
 import type { TextRequest } from '../ports.ts';
-import type { Style } from './styles.ts';
+import type { Style } from '../styles.ts';
 
 export interface PromptInput {
 	subjectName: string;
 	/** A Bot Admin's explanation of the name, used in place of guessing. */
 	meaning?: string | null;
 	theme?: string | null;
-	style: Style;
+	style: Pick<Style, 'name' | 'description'>;
 	/** Any Attempt after the first: the name is interpreted but must not be written. */
 	retry?: boolean;
 }
@@ -43,7 +43,7 @@ const NAME_KEPT_OUT = `# The name stays out of the image
 - The name is given to you only so that you can interpret it. The name must not appear anywhere in your prompt: not quoted, not as lettering or a caption, not abbreviated, respelled, translated or split across several words.
 - Carry what the name is about entirely through the scene: the setting, the objects, the character's outfit and what it is doing. Someone who knows the name should recognise it in the picture without reading it.`;
 
-const styleSection = (style: Style) => `# Style
+const styleSection = (style: PromptInput['style']) => `# Style
 The image is in this style: ${style.name}.
 ${style.description}
 Begin the prompt by naming this medium, phrased naturally (for example "A watercolor painting of...", "16-bit pixel art of...", "A charcoal drawing of..."). Every element of the scene must fit the style, and the prompt should reinforce it by pointing out the textures, techniques and visual features typical of it.`;

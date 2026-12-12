@@ -54,6 +54,8 @@ export interface GenerationsTable {
 	theme: string | null;
 	/** Style keyword. */
 	style: string | null;
+	/** The wording it was made with; null for imported ones and those from before Revisions. */
+	style_revision_id: number | null;
 	/** `skipped`: no longer wanted by the time an Attempt was due. */
 	status: 'pending' | 'succeeded' | 'failed' | 'skipped';
 	image_id: string | null;
@@ -187,6 +189,24 @@ export interface VoteEventsTable {
 	created_at: Date;
 }
 
+export interface StylesTable {
+	/** Lowercase. */
+	keyword: string;
+	/** Null while in use. */
+	retired_at: Date | null;
+	created_at: Date;
+}
+
+/** One wording of a Style. Rows are never updated: the database refuses it (ADR 0002). */
+export interface StyleRevisionsTable {
+	id: GeneratedAlways<number>;
+	style_keyword: string;
+	number: number;
+	name: string;
+	description: string;
+	created_at: Date;
+}
+
 export interface Database {
 	meanings: MeaningsTable;
 	settings: SettingsTable;
@@ -204,4 +224,6 @@ export interface Database {
 	connection_events: ConnectionEventsTable;
 	discord_users: DiscordUsersTable;
 	vote_events: VoteEventsTable;
+	styles: StylesTable;
+	style_revisions: StyleRevisionsTable;
 }

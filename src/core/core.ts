@@ -9,6 +9,7 @@ import { createChatOutbox } from './chat-outbox.ts';
 import { createChatCommands } from './commands/index.ts';
 import { createDiscordInterface, type DiscordDm } from './discord.ts';
 import { createVotes, type DiscordReaction } from './votes.ts';
+import { createStyles } from './styles.ts';
 import { createInterpretation } from './generation/interpretation.ts';
 import {
 	createGenerationService,
@@ -117,6 +118,7 @@ export function createCore({
 	const optOuts = createPersonList(db, ports.clock, 'opt_outs');
 	const bannedGifters = createPersonList(db, ports.clock, 'banned_gifters');
 	const skippedTriggers = createSkippedTriggers(db, ports.clock, logger);
+	const styles = createStyles(db, ports.clock);
 	const generations = createGenerationService({
 		db,
 		ports,
@@ -128,6 +130,7 @@ export function createCore({
 		bannedGifters,
 		skippedTriggers,
 		interpretation,
+		styles,
 	});
 	const announcements = createAnnouncements(db, ports.clock, logger);
 	const twitchAnnouncer = createTwitchAnnouncer({ chat, settings, announcements });
@@ -138,6 +141,7 @@ export function createCore({
 		...discord,
 		generations,
 		botAdmins,
+		styles,
 		announcements,
 		commandInvocations,
 		logger,
@@ -168,6 +172,7 @@ export function createCore({
 		settings,
 		meanings,
 		commandInvocations,
+		styles,
 	});
 	// True for events from another channel in a shared chat session.
 	const isForeign = (event: { sourceBroadcasterId: string | null }) =>

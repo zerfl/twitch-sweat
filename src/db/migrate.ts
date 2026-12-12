@@ -12,6 +12,7 @@ import * as m0009Announcements from './migrations/0009_announcements.ts';
 import * as m0010Statistics from './migrations/0010_statistics.ts';
 import * as m0011GenerationOutcome from './migrations/0011_generation_outcome.ts';
 import * as m0012Votes from './migrations/0012_votes.ts';
+import * as m0013Styles from './migrations/0013_styles.ts';
 
 // Applied in key order. Never edit a migration that has shipped; add a new one.
 const migrations: Record<string, Migration> = {
@@ -27,12 +28,13 @@ const migrations: Record<string, Migration> = {
 	'0010_statistics': m0010Statistics,
 	'0011_generation_outcome': m0011GenerationOutcome,
 	'0012_votes': m0012Votes,
+	'0013_styles': m0013Styles,
 };
 
-/** Applies pending migrations and returns their names. */
-export async function migrateToLatest(db: Db): Promise<string[]> {
+/** Applies pending migrations and returns their names. `upTo` stops after that one, to test a later one on existing rows. */
+export async function migrateToLatest(db: Db, upTo?: string): Promise<string[]> {
 	const migrator = new Migrator({ db, provider: { getMigrations: async () => migrations } });
-	const { error, results } = await migrator.migrateToLatest();
+	const { error, results } = await (upTo ? migrator.migrateTo(upTo) : migrator.migrateToLatest());
 	if (error) throw error;
 	return (results ?? []).map((r) => r.migrationName);
 }

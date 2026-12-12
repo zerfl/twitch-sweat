@@ -11,7 +11,7 @@ import type { TwitchUser } from '../twitch.ts';
 import type { Interpretation } from './interpretation.ts';
 import { buildPrompt } from './prompt.ts';
 import { createRateLimiter } from './rate-limiter.ts';
-import { findStyle, randomStyle, type Style } from './styles.ts';
+import type { Style, Styles } from '../styles.ts';
 import { ANONYMOUS, type SubscriptionTrigger } from './subscription.ts';
 
 /** A Bot Admin or the Operator asks for a Sweatling for a name they typed. */
@@ -103,6 +103,7 @@ export interface GenerationDeps {
 	/** `MAX_RETRIES`: the most Attempts one Generation makes, the first included. */
 	maxAttempts: number;
 	interpretation: Interpretation;
+	styles: Styles;
 	optOuts: PersonList;
 	bannedGifters: PersonList;
 	skippedTriggers: SkippedTriggers;
@@ -178,6 +179,7 @@ export function createGenerationService({
 	imagesPerMinute,
 	maxAttempts,
 	interpretation,
+	styles,
 	optOuts,
 	bannedGifters,
 	skippedTriggers,
@@ -400,7 +402,7 @@ export function createGenerationService({
 			trigger,
 			subjectName: row.subject_name,
 			recipient,
-			style: findStyle(row.style) ?? randomStyle(),
+			style: (await styles.ofGeneration(row)) ?? (await styles.pick()),
 			meaning: row.meaning,
 			theme: row.theme,
 			createdAt: row.created_at,
@@ -454,15 +456,15 @@ export function createGenerationService({
 		return {
 			subjectName,
 			recipient,
-			style: findStyle(trigger.style) ?? randomStyle(),
+			style: (await styles.inUse(trigger.style)) ?? (await styles.pick()),
 			columns: { requester_user_id: trigger.requester?.id ?? null },
 		};
 	};
 
-	const subscriptionSubject = (trigger: SubscriptionTrigger): Subject => ({
+	const subscriptionSubject = async (trigger: SubscriptionTrigger): Promise<Subject> => ({
 		subjectName: trigger.recipient?.displayName ?? ANONYMOUS,
 		recipient: trigger.recipient,
-		style: randomStyle(),
+		style: await styles.pick(),
 		columns: {
 			twitch_message_id: trigger.messageId,
 			gifter_user_id: trigger.gifter?.id ?? null,
@@ -475,7 +477,7 @@ export function createGenerationService({
 
 	return {
 		async submit(trigger) {
-			const subject = trigger.kind === 'manual' ? await manualSubject(trigger) : subscriptionSubject(trigger);
+			const subject = await (trigger.kind === 'manual' ? manualSubject(trigger) : subscriptionSubject(trigger));
 			const { subjectName, recipient, style } = subject;
 
 			// Subscription Triggers were checked by `decideTrigger` before they got here.
@@ -497,6 +499,7 @@ export function createGenerationService({
 					meaning,
 					theme,
 					style: style.keyword,
+					style_revision_id: style.revisionId,
 					status: 'pending',
 					created_at: createdAt,
 					...subject.columns,

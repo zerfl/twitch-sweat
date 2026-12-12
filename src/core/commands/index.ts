@@ -16,6 +16,8 @@ import type { People } from '../people.ts';
 import type { PersonList } from '../person-list.ts';
 import type { TwitchUsers } from '../ports.ts';
 import { muteCommands } from './mute.ts';
+import type { Styles } from '../styles.ts';
+import { styleCommands } from './styles.ts';
 import type { CommandInvocations } from '../command-invocations.ts';
 
 export interface CommandDeps {
@@ -29,6 +31,7 @@ export interface CommandDeps {
 	twitchUsers: TwitchUsers;
 	people: People;
 	commandInvocations: CommandInvocations;
+	styles: Styles;
 }
 
 /** Runs the command a chat message invokes, if there is one and the chatter may run it, and returns its reply. */
@@ -50,6 +53,7 @@ export function createChatCommands(deps: CommandDeps): ChatCommandRunner {
 		...themeCommands(deps.settings),
 		...meaningCommands(deps.meanings),
 		...muteCommands(deps.settings),
+		...styleCommands(deps.styles),
 	];
 	const byName = new Map(commands.map((command) => [command.name, command]));
 
