@@ -8,6 +8,7 @@ import { createBotAdmins } from './bot-admins.ts';
 import { createChatOutbox } from './chat-outbox.ts';
 import { createChatCommands } from './commands/index.ts';
 import { createDiscordInterface, type DiscordDm } from './discord.ts';
+import { createVotes, type DiscordReaction } from './votes.ts';
 import { createInterpretation } from './generation/interpretation.ts';
 import {
 	createGenerationService,
@@ -76,6 +77,8 @@ export interface Core {
 	handleChatNotice(notice: TwitchNotice): Promise<void>;
 	/** A private message sent to the bot on Discord. */
 	handleDiscordDm(dm: DiscordDm): Promise<void>;
+	/** A reaction added to, taken off or cleared from a message the bot can see on Discord. */
+	handleDiscordReaction(reaction: DiscordReaction): Promise<void>;
 	/** Where the Twitch adapter keeps the bot's token. Usable once started. */
 	twitchTokens: TwitchTokenStore;
 	/** Submit a Trigger; subscribe to Generations that end. */
@@ -140,6 +143,7 @@ export function createCore({
 		logger,
 	});
 	generations.subscribe(discordInterface.announce);
+	const votes = createVotes(db, ports.clock, logger);
 	const sweatlingFeed = createSweatlingFeed({ db, imageHost: ports.imageHost, replayLimit });
 	generations.subscribe(async (generation) => {
 		const { id, result } = generation;
@@ -248,6 +252,7 @@ export function createCore({
 			if (reply !== undefined) await chat.send(reply);
 		},
 		handleDiscordDm: discordInterface.handleDm,
+		handleDiscordReaction: votes.handleReaction,
 		async handleChatNotice(notice) {
 			if (isForeign(notice)) return;
 			const seen = notice.chatter ? [notice.chatter] : [];

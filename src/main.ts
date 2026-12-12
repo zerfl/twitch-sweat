@@ -61,7 +61,11 @@ try {
 		},
 		twitchUsers: twitch?.users ?? { lookupByLogin: async () => null },
 		discord: discord?.discord ?? {
-			post: async (channelId, text) => logger.info({ channelId, text }, 'message not posted: Discord is disabled'),
+			post: async (channelId, text) => {
+				logger.info({ channelId, text }, 'message not posted: Discord is disabled');
+				return { messageId: null };
+			},
+			react: async () => {},
 			dm: async (userId, text) => logger.info({ userId, text }, 'private message not sent: Discord is disabled'),
 		},
 	};

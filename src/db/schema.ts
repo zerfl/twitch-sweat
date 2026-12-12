@@ -138,6 +138,8 @@ export interface AnnouncementsTable {
 	destination: 'twitch' | 'discord' | 'websocket';
 	/** Which Discord channel; null for the other destinations. */
 	channel_id: string | null;
+	/** The Discord message posted; null for the other destinations and for a post that failed. */
+	message_id: string | null;
 	status: 'sent' | 'muted' | 'failed';
 	created_at: Date;
 }
@@ -163,6 +165,28 @@ export interface ConnectionEventsTable {
 	created_at: Date;
 }
 
+/** Accounts that cast a Vote, with the names they had the last time. Fields as on `DiscordAccount`. */
+export interface DiscordUsersTable {
+	discord_user_id: string;
+	username: string;
+	display_name: string | null;
+	server_nickname: string | null;
+	first_seen_at: Date;
+	last_seen_at: Date;
+}
+
+/** The history of Votes: one row each time a Vote is cast or withdrawn. */
+export interface VoteEventsTable {
+	id: GeneratedAlways<number>;
+	generation_id: number;
+	discord_user_id: string;
+	direction: 'up' | 'down';
+	event: 'cast' | 'withdrawn';
+	/** The Discord message the thumb was on. */
+	message_id: string;
+	created_at: Date;
+}
+
 export interface Database {
 	meanings: MeaningsTable;
 	settings: SettingsTable;
@@ -178,4 +202,6 @@ export interface Database {
 	skipped_triggers: SkippedTriggersTable;
 	command_invocations: CommandInvocationsTable;
 	connection_events: ConnectionEventsTable;
+	discord_users: DiscordUsersTable;
+	vote_events: VoteEventsTable;
 }

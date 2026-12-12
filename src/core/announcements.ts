@@ -9,12 +9,12 @@ export type AnnouncementStatus = AnnouncementsTable['status'];
 
 /** What became of each Announcement: one row per attempt to tell one destination about a Generation. */
 export interface Announcements {
-	/** Never rejects: a lost row must not cost anyone their Announcement. `channelId` only for Discord. */
+	/** Never rejects: a lost row must not cost anyone their Announcement. `discord` names the channel and the message posted there, if one was. */
 	record(
 		generation: Pick<FinishedGeneration, 'id' | 'subjectName'>,
 		destination: AnnouncementDestination,
 		status: AnnouncementStatus,
-		channelId?: string,
+		discord?: { channelId: string; messageId: string | null },
 	): Promise<void>;
 	/** Which of these Generations have a row for `destination`. */
 	recordedFor(generationIds: number[], destination: AnnouncementDestination): Promise<Set<number>>;
@@ -22,9 +22,9 @@ export interface Announcements {
 
 export function createAnnouncements(db: Db, clock: Clock, logger: Logger): Announcements {
 	return {
-		async record({ id: generationId, subjectName }, destination, status, channelId) {
+		async record({ id: generationId, subjectName }, destination, status, discord) {
 			logger[status === 'failed' ? 'warn' : 'info'](
-				{ generationId, subjectName, destination, status, channelId },
+				{ generationId, subjectName, destination, status, ...discord },
 				'announced',
 			);
 			try {
@@ -33,7 +33,8 @@ export function createAnnouncements(db: Db, clock: Clock, logger: Logger): Annou
 					.values({
 						generation_id: generationId,
 						destination,
-						channel_id: channelId ?? null,
+						channel_id: discord?.channelId ?? null,
+						message_id: discord?.messageId ?? null,
 						status,
 						created_at: clock.now(),
 					})

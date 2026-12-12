@@ -11,6 +11,7 @@ import * as m0008OptOutsAndBans from './migrations/0008_opt_outs_and_bans.ts';
 import * as m0009Announcements from './migrations/0009_announcements.ts';
 import * as m0010Statistics from './migrations/0010_statistics.ts';
 import * as m0011GenerationOutcome from './migrations/0011_generation_outcome.ts';
+import * as m0012Votes from './migrations/0012_votes.ts';
 
 // Applied in key order. Never edit a migration that has shipped; add a new one.
 const migrations: Record<string, Migration> = {
@@ -25,6 +26,7 @@ const migrations: Record<string, Migration> = {
 	'0009_announcements': m0009Announcements,
 	'0010_statistics': m0010Statistics,
 	'0011_generation_outcome': m0011GenerationOutcome,
+	'0012_votes': m0012Votes,
 };
 
 /** Applies pending migrations and returns their names. */

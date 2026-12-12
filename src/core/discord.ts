@@ -5,6 +5,7 @@ import type { CommandInvocations } from './command-invocations.ts';
 import type { FinishedGeneration, GenerationListener, GenerationService } from './generation/service.ts';
 import { thankedFor } from './generation/subscription.ts';
 import type { Discord } from './ports.ts';
+import { VOTE_EMOJI } from './votes.ts';
 
 /** A private message to the bot, as plain data. The Discord adapter builds these; tests build them by hand. */
 export interface DiscordDm {
@@ -104,20 +105,26 @@ export function createDiscordInterface({
 	// Side by side: a slow or unreachable channel must not keep the others waiting.
 	const postToChannels = async (
 		text: string,
-		told?: (channelId: string, status: 'sent' | 'failed') => Promise<void>,
+		told?: (channelId: string, posted?: { messageId: string | null }) => Promise<void>,
 	) => {
 		await Promise.all(
 			channelIds.map(async (channelId) => {
-				const status = await discord.post(channelId, text).then(
-					() => 'sent' as const,
-					(err) => {
-						logger.error({ err, channelId }, 'discord channel message not sent');
-						return 'failed' as const;
-					},
-				);
-				await told?.(channelId, status);
+				const posted = await discord.post(channelId, text).catch((err) => {
+					logger.error({ err, channelId }, 'discord channel message not sent');
+					return undefined;
+				});
+				await told?.(channelId, posted);
 			}),
 		);
+	};
+
+	/** The bot's own thumbs, so both stay there to click. The Sweatling is announced either way. */
+	const offerVote = async (channelId: string, messageId: string) => {
+		for (const emoji of [VOTE_EMOJI.up, VOTE_EMOJI.down]) {
+			await discord
+				.react(channelId, messageId, emoji)
+				.catch((err) => logger.warn({ err, channelId, messageId, emoji }, 'discord thumb not placed'));
+		}
 	};
 
 	return {
@@ -149,9 +156,12 @@ export function createDiscordInterface({
 		async announce(generation) {
 			const { trigger, subjectName, result } = generation;
 			if (result.status === 'succeeded') {
-				await postToChannels(announcement(generation, result.imageUrl), (channelId, status) =>
-					announcements.record(generation, 'discord', status, channelId),
-				);
+				await postToChannels(announcement(generation, result.imageUrl), async (channelId, posted) => {
+					const messageId = posted?.messageId ?? null;
+					// Recorded first: a Vote is traced to its Sweatling through this row.
+					await announcements.record(generation, 'discord', posted ? 'sent' : 'failed', { channelId, messageId });
+					if (messageId) await offerVote(channelId, messageId);
+				});
 			}
 			if (trigger.kind === 'manual' && trigger.source === 'discord') {
 				if (result.status === 'succeeded') {

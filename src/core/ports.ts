@@ -47,8 +47,10 @@ export interface TwitchUsers {
 }
 
 export interface Discord {
-	/** Posts `text` in a channel. Rejects when Discord refuses or cannot be reached. */
-	post(channelId: string, text: string): Promise<void>;
+	/** Posts `text` in a channel. Rejects when Discord refuses or cannot be reached. No message ID when Discord is disabled. */
+	post(channelId: string, text: string): Promise<{ messageId: string | null }>;
+	/** Adds the bot's own reaction to a message. Rejects when Discord refuses or cannot be reached. */
+	react(channelId: string, messageId: string, emoji: string): Promise<void>;
 	/** Sends `text` to a Discord user privately. Rejects when Discord refuses or cannot be reached. */
 	dm(userId: string, text: string): Promise<void>;
 }

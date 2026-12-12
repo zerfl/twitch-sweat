@@ -76,5 +76,9 @@ _Avoid_: Template
 **Announcement**:
 The message that tells one place (Twitch chat, a Discord channel, or connected clients) about a finished Generation.
 
+**Vote**:
+A Discord account's thumbs up or thumbs down on a Sweatling, cast where the Sweatling was announced on Discord and withdrawn by taking it back. One account may hold both at once. A Vote is about the Sweatling, not the channel it was cast in, and the voter is not tied to any Twitch person. The bot's own thumbs are never Votes.
+_Avoid_: Reaction, rating, like
+
 **Mute**:
 The state in which Announcements of subscription-triggered Generations are withheld from Twitch chat. Replies to commands, including the outcome of a Manual Generation, are never withheld.

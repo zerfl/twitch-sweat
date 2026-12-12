@@ -17,7 +17,7 @@ export interface TestApp {
 	fakes: Fakes;
 	/** Delivers chat messages and notices as Twitch would. What the bot said is in `fakes.twitchChat.sent`. */
 	twitch: FakeTwitch;
-	/** Delivers private messages as Discord would. What the bot sent is in `fakes.discord.posts` and `.dms`. */
+	/** Delivers private messages and reactions as Discord would. What the bot sent is in `fakes.discord`. */
 	discord: FakeDiscordClient;
 	/** Base URL of the real HTTP adapter, on an ephemeral port. */
 	url: string;
