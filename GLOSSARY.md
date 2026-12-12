@@ -71,6 +71,14 @@ An optional motif the Broadcaster's Sweatlings currently share.
 The art style of a Sweatling, picked at random unless a Manual Generation names one.
 _Avoid_: Template
 
+**Retired Style**:
+A Style that no new Generation is given, by random pick or by name. Sweatlings already made in it keep it, and it can be brought back.
+_Avoid_: Disabled, removed, deprecated
+
+**Revision**:
+One wording of a Style. A Style's wording is never changed in place: a new wording is a new Revision, and every Generation keeps the Revision it was made with.
+_Avoid_: Version, edit
+
 ### Telling people
 
 **Announcement**:
