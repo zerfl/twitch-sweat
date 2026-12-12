@@ -260,3 +260,16 @@ test('a client that stops answering pings is dropped; one that answers stays', a
 	expect(alive.seqs()).toEqual([1]);
 	expect(dead.seqs()).toEqual([]);
 });
+
+test('clients that connect while a Sweatling is being made all get it', async () => {
+	const app = await bootApp();
+	await sweatlingsFor(app, 'One');
+
+	// Enough connections that one of them is being caught up at the moment the Sweatling is recorded.
+	const making = sweatlingsFor(app, 'Two');
+	const clients = await Promise.all(Array.from({ length: 40 }, () => app.ws({ after: 1 })));
+	await making;
+	await Promise.all(clients.map((client) => client.sync()));
+
+	expect(clients.map((client) => client.seqs())).toEqual(clients.map(() => [2]));
+});

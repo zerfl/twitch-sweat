@@ -80,8 +80,9 @@ export function createSweatlingFeed({ db, imageHost, replayLimit }: SweatlingFee
 					for (const message of missed) send(message);
 					follower.position = missed.at(-1)!.seq;
 				} else {
-					// Also covers a cursor ahead of the database: the follower starts from what exists.
-					follower.position = await latestSeq();
+					// Never past the cursor: a Sweatling recorded since the read above is still to come, by a push.
+					// Lower only for a cursor ahead of the database, which starts from what exists.
+					follower.position = Math.min(after ?? Infinity, await latestSeq());
 				}
 				if (stopped) return;
 				send({ type: 'live', seq: follower.position });
