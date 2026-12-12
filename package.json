@@ -1,6 +1,6 @@
 {
 	"name": "twitch-sweat",
-	"version": "2.2.2",
+	"version": "2.2.3",
 	"private": true,
 	"description": "Sweatling bot: rewards Twitch subscription activity with a generated avatar",
 	"type": "module",
